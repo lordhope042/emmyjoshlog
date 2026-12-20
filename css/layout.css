@@ -430,8 +430,25 @@
   .ej-product-view .info-panel .text-link { min-height:40px; display:inline-flex; align-items:center; }
 }
 
-/* Six 3:2 illustrations in one cached 2-column, 3-row sheet.
-   The SVG stays underneath as a fallback while the artwork loads. */
+/* Each artwork sheet has two columns and three rows of landscape tiles. */
+[data-art="icloud"] { --art-sheet:url('/assets/social/services-v1.webp'); --art-position:0% 0%; }
+[data-art="vpn"] { --art-sheet:url('/assets/social/services-v1.webp'); --art-position:100% 0%; }
+[data-art="tutorial"] { --art-sheet:url('/assets/social/services-v1.webp'); --art-position:0% 50%; }
+[data-art="website"] { --art-sheet:url('/assets/social/services-v1.webp'); --art-position:100% 50%; }
+[data-art="tools"] { --art-sheet:url('/assets/social/services-v1.webp'); --art-position:0% 100%; }
+[data-art="format"] { --art-sheet:url('/assets/social/services-v1.webp'); --art-position:100% 100%; }
+[data-art="snapchat"] { --art-sheet:url('/assets/social/community-v1.webp'); --art-position:0% 0%; }
+[data-art="discord"] { --art-sheet:url('/assets/social/community-v1.webp'); --art-position:100% 0%; }
+[data-art="reddit"] { --art-sheet:url('/assets/social/community-v1.webp'); --art-position:0% 50%; }
+[data-art="linkedin"] { --art-sheet:url('/assets/social/community-v1.webp'); --art-position:100% 50%; }
+[data-art="other"] { --art-sheet:url('/assets/social/community-v1.webp'); --art-position:0% 100%; }
+[data-art="texting"] { --art-sheet:url('/assets/social/community-v1.webp'); --art-position:100% 100%; }
+[data-art="gmail"] { --art-sheet:url('/assets/social/messaging-v1.webp'); --art-position:0% 0%; }
+[data-art="outlook"] { --art-sheet:url('/assets/social/messaging-v1.webp'); --art-position:100% 0%; }
+[data-art="mail"] { --art-sheet:url('/assets/social/messaging-v1.webp'); --art-position:0% 50%; }
+[data-art="textplus"] { --art-sheet:url('/assets/social/messaging-v1.webp'); --art-position:100% 50%; }
+[data-art="nextplus"] { --art-sheet:url('/assets/social/messaging-v1.webp'); --art-position:0% 100%; }
+[data-art="services"] { --art-sheet:url('/assets/social/messaging-v1.webp'); --art-position:100% 100%; }
 [data-art="instagram"] { --art-position:0% 0%; }
 [data-art="tiktok"]    { --art-position:100% 0%; }
 [data-art="facebook"]  { --art-position:0% 50%; }
@@ -445,7 +462,7 @@
   content:""; position:absolute; z-index:2; pointer-events:none;
   top:50%; left:50%; width:100%; height:auto; aspect-ratio:3/2;
   border:0; border-radius:0; transform:translate(-50%,-50%) scale(1.018);
-  background:url('/assets/social/platforms-v1.webp') var(--art-position) / 200% 300% no-repeat;
+  background:var(--art-sheet, url('/assets/social/platforms-v1.webp')) var(--art-position) / 200% 300% no-repeat;
 }
 .product-art[data-art]:not([data-art=""]) .product-tag {
   z-index:3; top:6px; left:6px; padding:3px 6px; font-size:9px;

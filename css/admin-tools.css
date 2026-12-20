@@ -1388,7 +1388,7 @@ to {
 }
 .ej-admin-art::before {
   content:""; position:absolute; inset:0; transform:scale(1.018);
-  background:url('/assets/social/platforms-v1.webp') var(--art-position) / 200% 300% no-repeat;
+  background:var(--art-sheet, url('/assets/social/platforms-v1.webp')) var(--art-position) / 200% 300% no-repeat;
 }
 .ej-platform-badge .ej-admin-art { width:48px; border-radius:7px; }
 .ej-catalog-table .ej-admin-table-product { max-width:370px; gap:12px; white-space:normal; overflow-wrap:anywhere; }

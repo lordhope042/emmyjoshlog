@@ -137,12 +137,12 @@ function logo(className = '') {
 // Match only known platform artwork. Keep number products and unknown listings on their own icon.
 function productPlatform(product) {
   if (product.icon === 'phone' || product.categorySlug === 'virtual-numbers' || product.category === 'Virtual Numbers') return '';
-  return platformArtwork(product.platform, product.name);
+  return platformArtwork(product.platform, product.name, product.socialCategory || product.category || product.categorySlug);
 }
 
 function productSymbol(product, size = 38) {
   const slug = productPlatform(product);
-  return slug
+  return ['instagram', 'tiktok', 'facebook', 'x', 'telegram', 'youtube'].includes(slug)
     ? `<img class="social-product-symbol" src="/assets/social/${slug}.svg" width="${size}" height="${size}" alt="${escapeHTML(product.platform || slug)}">`
     : icon(product.icon || (product.category === 'Virtual Numbers' ? 'phone' : 'file'), size);
 }
