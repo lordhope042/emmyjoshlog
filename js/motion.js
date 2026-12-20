@@ -48,7 +48,7 @@ export function parseCount(raw) {
 
 const CSS = `
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes ejm-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  @keyframes ejm-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes ejm-pop { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
   @keyframes ejm-bar { 0% { transform: scaleX(0); opacity: 1; } 70% { transform: scaleX(.88); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
   @keyframes ejm-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -56,10 +56,10 @@ const CSS = `
   @keyframes ejm-sheen { from { transform: translateX(-120%) skewX(-18deg); } to { transform: translateX(260%) skewX(-18deg); } }
 
   html { scroll-behavior: smooth; }
-  #app { animation: ejm-fade .45s ease-out backwards; }
+  #app { animation: ejm-fade var(--dur) var(--ease) backwards; }
 
   /* 'backwards' (not 'both') so the end state is not pinned and hover transforms still work afterwards */
-  .ejm-in { animation: ejm-rise .6s cubic-bezier(.2,.7,.2,1) var(--ejm-d, 0ms) backwards; }
+  .ejm-in { animation: ejm-rise var(--dur) var(--ease) var(--ejm-d, 0ms) backwards; }
   .ejm-pre { opacity: 0; transform: translateY(18px); }
 
   #ejm-bar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 9999;
@@ -69,22 +69,22 @@ const CSS = `
 
   /* Cards: lift on hover. Product cards also tilt towards the pointer (see tilt handler). */
   .ej-admin-quick-card, .quick-link, .metric-card, .ej-admin-metric, .wallet-fund-card {
-    transition: transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s ease;
+    transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
   }
   .product-card {
     transform: perspective(900px) translateY(var(--ejm-ty, 0px)) rotateX(var(--ejm-rx, 0deg)) rotateY(var(--ejm-ry, 0deg));
-    transition: transform .22s ease-out, box-shadow .25s ease;
+    transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
   }
   @media (hover: hover) {
     .ej-admin-quick-card:hover, .quick-link:hover, .metric-card:hover, .ej-admin-metric:hover, .wallet-fund-card:hover {
-      transform: translateY(-3px); box-shadow: 0 12px 26px rgba(23,17,13,.10);
+      transform: translateY(-2px); box-shadow: 0 12px 26px rgba(23,17,13,.10);
     }
     .product-card:hover { --ejm-ty: -4px; box-shadow: 0 16px 34px rgba(23,17,13,.13); }
   }
 
   /* Buttons: gentle lift + glow, firm press */
   .button, .link-button, .icon-button, .ej-admin-icon-button {
-    transition: transform .18s ease, box-shadow .2s ease, background-color .2s ease, color .2s ease, border-color .2s ease;
+    transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background-color var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
   }
   @media (hover: hover) {
     .button:not(:disabled):not(.button-outline):not(.button-light):hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(232,101,10,.28); }
@@ -94,26 +94,26 @@ const CSS = `
   button:not(:disabled):active, .button:active, a.button:active { transform: scale(.97); box-shadow: none; }
 
   /* Navigation + rows */
-  .sidebar-link { transition: transform .2s ease, background-color .2s ease, color .2s ease; }
+  .sidebar-link { transition: transform var(--dur) var(--ease), background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
   @media (hover: hover) { .sidebar-link:hover { transform: translateX(4px); } }
-  .data-table tbody tr, .ej-admin-table tbody tr { transition: background-color .18s ease; }
+  .data-table tbody tr, .ej-admin-table tbody tr { transition: background-color var(--dur) var(--ease); }
   @media (hover: hover) {
     .data-table tbody tr:hover, .ej-admin-table tbody tr:hover { background-color: rgba(255,241,227,.65); }
   }
 
   /* Fields */
   input:not([type="checkbox"]):not([type="radio"]), select, textarea {
-    transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+    transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background-color var(--dur) var(--ease);
   }
   input:not([type="checkbox"]):not([type="radio"]):focus, select:focus, textarea:focus {
     border-color: var(--o, #e8650a); box-shadow: 0 0 0 4px rgba(232,101,10,.14);
   }
 
   /* Feedback + life */
-  .toast { animation: ejm-pop .4s cubic-bezier(.2,.9,.3,1.15) backwards; }
-  [role="dialog"], dialog[open] { animation: ejm-pop .28s cubic-bezier(.2,.9,.3,1.1) backwards; }
+  .toast { animation: ejm-pop var(--dur) var(--ease) backwards; }
+  [role="dialog"], dialog[open] { animation: ejm-pop var(--dur) var(--ease) backwards; }
   .empty-state svg { animation: ejm-float 3.4s ease-in-out infinite; }
-  .nav-count { animation: ejm-pop .35s cubic-bezier(.2,.9,.3,1.3) backwards; }
+  .nav-count { animation: ejm-pop var(--dur) var(--ease) backwards; }
 }
 `;
 
