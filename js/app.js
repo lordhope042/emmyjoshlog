@@ -677,7 +677,15 @@ function marketplacePage() {
   const sort = url.searchParams.get('sort') || 'popular';
   if (sort === 'price_asc') list.sort((a, b) => Number(a.price) - Number(b.price));
   if (sort === 'price_desc') list.sort((a, b) => Number(b.price) - Number(a.price));
-  const platformFilter = `<div class="platform-filter"><span class="filter-title">LOGS PLATFORMS</span>${['Instagram', 'TikTok', 'Facebook', 'X', 'Telegram', 'YouTube'].map((name) => `<a data-link class="category-filter-link ${platform === name ? 'active' : ''}" href="/marketplace?category=logs&platform=${encodeURIComponent(name)}"><img src="/assets/social/${name.toLowerCase()}.svg" alt="">${name}</a>`).join('')}${platform ? '<a data-link class="text-link" href="/marketplace?category=logs">Clear platform</a>' : ''}</div>`;
+  const platforms = ['Instagram', 'TikTok', 'Facebook', 'X', 'Telegram', 'YouTube'];
+  const mobilePlatforms = category === 'virtual-numbers' ? '' : `<label class="ej-platform-select">
+    <span class="sr-only">Filter by platform</span>
+    <select data-change="market-platform" aria-label="Filter by platform">
+      <option value="">All platforms</option>
+      ${platforms.map(name => `<option value="${name}" ${platform === name ? 'selected' : ''}>${name}</option>`).join('')}
+    </select>
+  </label>`;
+  const platformFilter = `<div class="platform-filter"><span class="filter-title">LOGS PLATFORMS</span>${platforms.map((name) => `<a data-link class="category-filter-link ${platform === name ? 'active' : ''}" href="/marketplace?category=logs&platform=${encodeURIComponent(name)}"><img src="/assets/social/${name.toLowerCase()}.svg" alt="">${name}</a>`).join('')}${platform ? '<a data-link class="text-link" href="/marketplace?category=logs">Clear platform</a>' : ''}</div>`;
   const categories = [['all', 'All products'], ['logs', 'Logs'], ['virtual-numbers', 'Virtual Numbers']];
   const catalogError = state.productError ? `<div class="preview-notice" role="alert">${icon('help', 17)}<span><strong>We could not load services.</strong> ${escapeHTML(state.productError)} Please try again.</span><button class="link-button" data-action="retry-products">Retry</button></div>` : '';
   const catalogContent = state.productsLoading
@@ -685,7 +693,7 @@ function marketplacePage() {
     : state.productError ? '' : list.length ? list.map(productCard).join('')
       : `<div class="empty-state"><span>${icon('search', 26)}</span><b>No services found</b><p>Try another search or category.</p></div>`;
   return accountShell('marketplace', `${pageHeading('DISCOVER', 'Our Marketplace', 'The best services, with clear descriptions and availability details.')}
-    <div class="market-toolbar"><form class="search-form" data-form="market-search">${icon('search', 18)}<input name="q" type="search" value="${escapeHTML(query)}" placeholder="Search products…"><button class="button button-small" type="submit">Search</button></form><label class="sort-control"><span>Sort by:</span><select data-change="sort"><option value="popular" ${sort === 'popular' ? 'selected' : ''}>Popular</option><option value="price_asc" ${sort === 'price_asc' ? 'selected' : ''}>Price: low to high</option><option value="price_desc" ${sort === 'price_desc' ? 'selected' : ''}>Price: high to low</option><option value="newest">Newest</option></select></label></div>
+    <div class="market-toolbar"><form class="search-form" data-form="market-search">${icon('search', 18)}<input name="q" type="search" value="${escapeHTML(query)}" placeholder="Search products…" aria-label="Search products" enterkeyhint="search"><button class="button button-small" type="submit">Search</button></form>${mobilePlatforms}<label class="sort-control"><span>Sort by:</span><select aria-label="Sort products" data-change="sort"><option value="popular" ${sort === 'popular' ? 'selected' : ''}>Popular</option><option value="price_asc" ${sort === 'price_asc' ? 'selected' : ''}>Price: low to high</option><option value="price_desc" ${sort === 'price_desc' ? 'selected' : ''}>Price: high to low</option><option value="newest" ${sort === 'newest' ? 'selected' : ''}>Newest</option></select></label></div>
     <div class="market-layout"><aside class="category-filter"><span class="filter-title">CATEGORIES</span>${categories.map(([key, label]) => `<a data-link class="category-filter-link ${category === key ? 'active' : ''}" href="/marketplace${key === 'all' ? '' : `?category=${key}`}"><span class="category-mini-icon">${icon(key === 'virtual-numbers' ? 'phone' : key === 'logs' ? 'file' : 'grid', 16)}</span>${label}<span class="filter-arrow">›</span></a>`).join('')}${category !== 'virtual-numbers' ? platformFilter : ''}</aside>
       <section class="market-results">${state.ownProductError ? `<div class="own-catalog-note">${escapeHTML(state.ownProductError)} <button class="link-button" data-action="retry-own-catalog">Reload catalogue</button></div>` : ''}${catalogError}<div class="results-heading"><b>${state.productError ? 'Catalog unavailable' : state.productsLoading ? 'Loading services…' : `${list.length} services`}</b><span>Service availability is confirmed when you place an order.</span></div><div class="product-grid market-products">${catalogContent}</div>${SUPPLIER_LOGS_ENABLED && category !== 'virtual-numbers' ? renderSupplierLogs({ signedIn: Boolean(state.user), loading: state.supplierLoading, error: state.supplierError, quotes: state.supplierQuotes, status: state.supplierStatus }) : ''}</section></div>`);
 }
@@ -1821,8 +1829,9 @@ function bindEvents() {
         toast('Account created.', 'success'); navigate('/dashboard'); return;
       }
       if (kind === 'market-search') {
-        const params = new URLSearchParams(); if (values.q?.trim()) params.set('q', values.q.trim());
-        const category = new URL(window.location.href).searchParams.get('category'); if (category) params.set('category', category);
+        const params = new URLSearchParams(window.location.search);
+        if (values.q?.trim()) params.set('q', values.q.trim());
+        else params.delete('q');
         navigate(`/marketplace${params.size ? `?${params}` : ''}`); return;
       }
       if (kind === 'number-search') {
@@ -2071,6 +2080,17 @@ function bindEvents() {
 
     }
   }));
+
+  app.querySelector('[data-change="market-platform"]')?.addEventListener('change', event => {
+    const url = new URL(window.location.href);
+    if (event.target.value) {
+      url.searchParams.set('category', 'logs');
+      url.searchParams.set('platform', event.target.value);
+    } else {
+      url.searchParams.delete('platform');
+    }
+    navigate(`/marketplace${url.search}`);
+  });
 
   app.querySelectorAll('[data-change="sort"]').forEach((select) => select.addEventListener('change', () => {
     const url = new URL(window.location.href); url.searchParams.set('sort', select.value); navigate(`${url.pathname}${url.search}`);
