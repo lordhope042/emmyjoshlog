@@ -429,3 +429,30 @@
   .ej-product-view .info-panel { margin-top:12px; padding:16px; gap:4px; }
   .ej-product-view .info-panel .text-link { min-height:40px; display:inline-flex; align-items:center; }
 }
+
+/* Six 3:2 illustrations in one cached 2-column, 3-row sheet.
+   The SVG stays underneath as a fallback while the artwork loads. */
+[data-art="instagram"] { --art-position:0% 0%; }
+[data-art="tiktok"]    { --art-position:100% 0%; }
+[data-art="facebook"]  { --art-position:0% 50%; }
+[data-art="x"]         { --art-position:100% 50%; }
+[data-art="telegram"]  { --art-position:0% 100%; }
+[data-art="youtube"]   { --art-position:100% 100%; }
+:is(.product-art,.product-detail-art)[data-art]:not([data-art=""]) {
+  isolation:isolate; width:100%; min-height:0; aspect-ratio:3/2;
+}
+:is(.product-art,.product-detail-art)[data-art]:not([data-art=""])::after {
+  content:""; position:absolute; z-index:2; pointer-events:none;
+  top:50%; left:50%; width:100%; height:auto; aspect-ratio:3/2;
+  border:0; border-radius:0; transform:translate(-50%,-50%) scale(1.018);
+  background:url('/assets/social/platforms-v1.webp') var(--art-position) / 200% 300% no-repeat;
+}
+.product-art[data-art]:not([data-art=""]) .product-tag {
+  z-index:3; top:6px; left:6px; padding:3px 6px; font-size:9px;
+}
+@media (max-width:780px) {
+  .ej-product-view .product-detail-art[data-art]:not([data-art=""]) {
+    width:54px; height:54px; aspect-ratio:1;
+  }
+  .ej-product-view .product-detail-art[data-art]:not([data-art=""])::after { width:150%; }
+}

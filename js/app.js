@@ -133,10 +133,20 @@ function logo(className = '') {
   return `<img class="brand-logo ${className}" src="${LOGO}" alt="Emmyjosh Logs" width="142" height="80">`;
 }
 
+// Match only known platform artwork. Keep number products and unknown listings on their own icon.
+function productPlatform(product) {
+  if (product.icon === 'phone' || product.categorySlug === 'virtual-numbers' || product.category === 'Virtual Numbers') return '';
+  const raw = String(product.platform || '').trim().toLowerCase();
+  const name = raw || String(product.name || '').toLowerCase().match(/\b(instagram|tik\s?tok|facebook|twitter|telegram|you\s?tube|x(?=\s+logs?\b))\b/)?.[0] || '';
+  const slug = name.replace(/\s+/g, '');
+  if (slug === 'twitter') return 'x';
+  return ['instagram', 'tiktok', 'facebook', 'x', 'telegram', 'youtube'].includes(slug) ? slug : '';
+}
+
 function productSymbol(product, size = 38) {
-  const slug = String(product.platform || '').toLowerCase();
-  return ['instagram', 'tiktok', 'facebook', 'x', 'telegram', 'youtube'].includes(slug)
-    ? `<img class="social-product-symbol" src="/assets/social/${slug}.svg" width="${size}" height="${size}" alt="${escapeHTML(product.platform)}">`
+  const slug = productPlatform(product);
+  return slug
+    ? `<img class="social-product-symbol" src="/assets/social/${slug}.svg" width="${size}" height="${size}" alt="${escapeHTML(product.platform || slug)}">`
     : icon(product.icon || (product.category === 'Virtual Numbers' ? 'phone' : 'file'), size);
 }
 
@@ -595,7 +605,7 @@ function productCard(product) {
     ? `${icon('zap', 14)} <b>${escapeHTML(product.rating)}</b> <span>(${Number(product.reviews || 0).toLocaleString()} reviews)</span>`
     : `<span class="muted-caption">Not rated</span>`;
   return `<article class="product-card">
-    <a class="product-art ${product.icon === 'phone' ? 'phone-art' : ''}" data-link href="/product/${encodeURIComponent(product.id || product.slug)}" aria-label="View ${escapeHTML(product.name)}">
+    <a class="product-art ${product.icon === 'phone' ? 'phone-art' : ''}" data-art="${productPlatform(product)}" data-link href="/product/${encodeURIComponent(product.id || product.slug)}" aria-label="View ${escapeHTML(product.name)}">
       <span class="product-art-icon ${product.platform ? 'social-brand-art' : ''}">${productSymbol(product, 38)}</span>
       ${product.customLog || product.tag ? `<span class="product-tag">${product.customLog ? 'Own stock' : escapeHTML(product.tag)}</span>` : ''}
     </a>
@@ -760,7 +770,7 @@ function productPage(id) {
   const checkoutNote = !state.user?.id || product.customLog ? '' : 'A purchase is only recorded after we confirm the price, availability and wallet balance.';
   const serviceTerms = product.customLog ? (product.terms || 'Ask the administrator for product-specific terms before purchasing.') : 'Confirm eligibility, delivery timing, and applicable refund or cancellation rules before use. Preview content is illustrative and does not confirm availability.';
   return accountShell('marketplace', `<div class="ej-product-view">${pageHeading('MARKETPLACE / PRODUCT', 'Product details', 'Review the product information and terms before continuing.')}
-    <div class="product-detail-grid"><article class="product-detail-art ${product.icon === 'phone' ? 'phone-art' : ''}"><span>${detailArtwork}</span><small>${escapeHTML(category)}</small></article><section class="product-detail-copy"><div class="breadcrumb"><a data-link href="/marketplace">Marketplace</a><span>/</span><span>${escapeHTML(category)}</span></div><span class="product-category">${escapeHTML(category)}</span><h2>${escapeHTML(product.name)}</h2>${rating ? `<div class="detail-rating">${rating}</div>` : ''}<div class="detail-price">${formatAmount(product.price)} ${examplePrice}${priceNote ? `<span>${priceNote}</span>` : ''}</div><p class="detail-description">${escapeHTML(product.description || 'Review service terms before continuing.')}</p><div class="detail-benefits"><span>${icon('check', 17)} ${escapeHTML(availability)}</span><span>${icon('check', 17)} Clear delivery information</span></div>${actions}<a data-link class="button button-outline" href="/marketplace">Back to marketplace</a></div>${checkoutNote ? `<p class="safe-note">${icon('shield', 16)} ${escapeHTML(checkoutNote)}</p>` : ''}</section></div>
+    <div class="product-detail-grid"><article class="product-detail-art ${product.icon === 'phone' ? 'phone-art' : ''}" data-art="${productPlatform(product)}"><span>${detailArtwork}</span><small>${escapeHTML(category)}</small></article><section class="product-detail-copy"><div class="breadcrumb"><a data-link href="/marketplace">Marketplace</a><span>/</span><span>${escapeHTML(category)}</span></div><span class="product-category">${escapeHTML(category)}</span><h2>${escapeHTML(product.name)}</h2>${rating ? `<div class="detail-rating">${rating}</div>` : ''}<div class="detail-price">${formatAmount(product.price)} ${examplePrice}${priceNote ? `<span>${priceNote}</span>` : ''}</div><p class="detail-description">${escapeHTML(product.description || 'Review service terms before continuing.')}</p><div class="detail-benefits"><span>${icon('check', 17)} ${escapeHTML(availability)}</span><span>${icon('check', 17)} Clear delivery information</span></div>${actions}<a data-link class="button button-outline" href="/marketplace">Back to marketplace</a></div>${checkoutNote ? `<p class="safe-note">${icon('shield', 16)} ${escapeHTML(checkoutNote)}</p>` : ''}</section></div>
     <section class="panel info-panel"><div><span class="eyebrow">SERVICE INFORMATION</span><h2>Before you continue</h2><p>${escapeHTML(serviceTerms)}</p></div><a data-link class="text-link" href="/support">Ask support ${icon('arrow', 15)}</a></section></div>`);
 }
 
