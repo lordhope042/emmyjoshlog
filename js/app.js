@@ -7,7 +7,7 @@ import { beginLoading } from './loading.js';
 import { renderNumbersPage, renderNumberOrderPage } from './numbers.js';
 import { renderSupplierLogs } from './don-logs.js';
 import {
-  formatNaira, sampleAdmin, sampleNotifications, sampleOrders,
+  formatNaira, formatMinorNaira, sampleAdmin, sampleNotifications, sampleOrders,
   sampleProducts, sampleTransactions, sampleUser,
 } from './data.js';
 
@@ -698,6 +698,31 @@ function marketplacePage() {
       <section class="market-results">${state.ownProductError ? `<div class="own-catalog-note">${escapeHTML(state.ownProductError)} <button class="link-button" data-action="retry-own-catalog">Reload catalogue</button></div>` : ''}${catalogError}<div class="results-heading"><b>${state.productError ? 'Catalog unavailable' : state.productsLoading ? 'Loading services…' : `${list.length} services`}</b><span>Service availability is confirmed when you place an order.</span></div><div class="product-grid market-products">${catalogContent}</div>${SUPPLIER_LOGS_ENABLED && category !== 'virtual-numbers' ? renderSupplierLogs({ signedIn: Boolean(state.user), loading: state.supplierLoading, error: state.supplierError, quotes: state.supplierQuotes, status: state.supplierStatus }) : ''}</section></div>`);
 }
 
+function bindPricePreview() {
+  const quantity = app.querySelector('#quantity');
+  const preview = app.querySelector('[data-price-preview]');
+  if (!quantity || !preview) return;
+
+  const total = preview.querySelector('strong');
+  const breakdown = preview.querySelector('small');
+  function update() {
+    const unit = preview.dataset.pricePreview;
+    const count = quantity.valueAsNumber;
+    if (!/^\d+$/.test(unit)) {
+      total.textContent = 'Unavailable';
+      breakdown.textContent = 'Unit price unavailable.';
+    } else if (!Number.isSafeInteger(count) || count < 1 || !quantity.validity.valid) {
+      total.textContent = '—';
+      breakdown.textContent = `Choose a whole number from ${quantity.min} to ${quantity.max}.`;
+    } else {
+      total.textContent = formatMinorNaira(BigInt(unit) * BigInt(count));
+      breakdown.textContent = `${count} × ${formatMinorNaira(unit)} each`;
+    }
+  }
+  quantity.addEventListener('input', update);
+  update();
+}
+
 function productPage(id) {
   const decodedId = decodeURIComponent(id);
   const ownId = decodedId.startsWith('ejl_');
@@ -727,7 +752,11 @@ function productPage(id) {
   // Public pages expose account navigation only. No order or quantity is queued.
   const actions = !state.user?.id || state.signedOut || !getApiBase()
     ? `<div class="detail-actions ej-guest-actions"><a class="button" data-link href="/login">Sign in</a><a class="button button-outline" data-link href="/register">Create account</a>`
-    : `<div class="detail-quantity"><span>Quantity</span><button class="quantity-button" data-action="quantity-minus" aria-label="Decrease quantity">−</button><input id="quantity" value="${product.minQty || 1}" type="number" min="${product.minQty || 1}" max="${product.maxQty || 10}" aria-label="Quantity"><button class="quantity-button" data-action="quantity-plus" aria-label="Increase quantity">+</button></div><div class="detail-actions"><button class="button" data-action="purchase" data-product="${escapeHTML(product.id)}" ${purchaseDisabled}>${icon('bag', 18)} ${ownId && product.checkoutEnabled !== true ? 'Checkout unavailable' : 'Continue to purchase'}</button>`;
+    : `<div class="detail-quantity"><span>Quantity</span><button class="quantity-button" data-action="quantity-minus" aria-label="Decrease quantity">−</button><input id="quantity" value="${product.minQty || 1}" type="number" min="${product.minQty || 1}" max="${product.maxQty || 10}" aria-label="Quantity"><button class="quantity-button" data-action="quantity-plus" aria-label="Increase quantity">+</button></div>
+      <output class="detail-total" for="quantity" aria-live="polite" aria-atomic="true" data-price-preview="${escapeHTML(product.priceMinor ?? decimalPriceMinor(product.price) ?? '')}">
+        <span>Subtotal</span><strong></strong><small></small>
+      </output>
+      <div class="detail-actions"><button class="button" data-action="purchase" data-product="${escapeHTML(product.id)}" ${purchaseDisabled}>${icon('bag', 18)} ${ownId && product.checkoutEnabled !== true ? 'Checkout unavailable' : 'Continue to purchase'}</button>`;
   const checkoutNote = !state.user?.id || product.customLog ? '' : 'A purchase is only recorded after we confirm the price, availability and wallet balance.';
   const serviceTerms = product.customLog ? (product.terms || 'Ask the administrator for product-specific terms before purchasing.') : 'Confirm eligibility, delivery timing, and applicable refund or cancellation rules before use. Preview content is illustrative and does not confirm availability.';
   return accountShell('marketplace', `<div class="ej-product-view">${pageHeading('MARKETPLACE / PRODUCT', 'Product details', 'Review the product information and terms before continuing.')}
@@ -1796,6 +1825,7 @@ async function loadOrderDetail(id) {
 function bindEvents() {
   bindProfileTabs();
   bindPasswords(app);
+  bindPricePreview();
   app.querySelector('[data-balance]')?.addEventListener('click', () => {
     state.balanceHidden = !state.balanceHidden;
     const button = app.querySelector('[data-balance]');
@@ -1976,7 +2006,12 @@ function bindEvents() {
       }
     }
     if (action === 'quantity-minus' || action === 'quantity-plus') {
-      const input = document.querySelector('#quantity'); if (input) input.value = Math.max(1, Math.min(10, Number(input.value || 1) + (action === 'quantity-plus' ? 1 : -1)));
+      const input = app.querySelector('#quantity');
+      if (input) {
+        const step = action === 'quantity-plus' ? 1 : -1;
+        input.value = Math.max(Number(input.min), Math.min(Number(input.max), Number(input.value || input.min) + step));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
     }
     if (action === 'mark-all') {
       if (!getApiBase()) return toast('Preview mode: sample notifications cannot be marked in the live account.', 'error');
