@@ -91,6 +91,9 @@ router.post('/login', authLimiter, validate('body', loginSchema), accountLoginLi
       return res.status(401).json({ error: 'Invalid credentials' });
     }
     if (user.status !== 'ACTIVE') return res.status(403).json({ error: 'Account suspended. Contact support.' });
+    // An unavailable history table must not lock customers out.
+    try { await prisma.adminAuditLog.create({data:{actorId:user.id,action:'CUSTOMER_LOGIN',targetType:'SESSION'}}); }
+    catch { console.warn('Customer login history unavailable'); }
     setTokenCookie(res, signToken(user, { rememberMe: Boolean(req.body.rememberMe) }), Boolean(req.body.rememberMe));
     res.json({ user: { id: user.id, fullName: user.fullName, username: user.username, email: user.email, role: user.role } });
   } catch (e) { next(e); }
@@ -120,6 +123,14 @@ router.post('/logout', async (req, res, next) => {
     res.clearCookie(CSRF_COOKIE, cookieOptions());
     res.json({ ok: true });
   } catch (e) { next(e); }
+});
+
+router.get('/activity', require('../middleware/auth').requireAuth, async (req,res,next)=>{
+  try {
+    const events=await prisma.adminAuditLog.findMany({where:{actorId:req.user.id,action:'CUSTOMER_LOGIN'},
+      select:{createdAt:true},orderBy:{createdAt:'desc'},take:15});
+    res.set('Cache-Control','no-store').json({events});
+  } catch(e) { next(e); }
 });
 
 router.get('/me', require('../middleware/auth').requireAuth, (req, res) => {

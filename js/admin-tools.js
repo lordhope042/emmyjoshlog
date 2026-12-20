@@ -1,3 +1,4 @@
+import { downloadFile, thread, totals, reportRows, salesCSV } from './operations.js';
 import { platformArtwork } from './social-art.js';
 import { beginLoading } from './loading.js';
 import { confirmDialog, promptDialog } from './ui.js';
@@ -17,6 +18,7 @@ const SESSION_CACHE_MS = 5 * 60_000;
 // The admin view remounts on every navigation, so remember the verified session briefly instead of asking the
 // server on each page. The server still checks the cookie on every API call; a 401 clears this at once.
 let sessionCache = null;
+let expiryTimer;
 
 const fallbackIcons = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -323,6 +325,7 @@ export async function mountAdminTools(root, options = {}) {
   let lastAnimKey = '';
   let hiddenAt = 0;
   const state = {
+    report:null, period:'today', ticketPage:0, ops:null,
     summary: null, products: [], rules: [], imports: [], units: [], soldLogs: [], soldTotal: '0', soldQuery: '', users: [], userStats: { total: 0, active: 0, suspended: 0 }, userQuery: '', userFilter: 'ALL', audits: [], supplier: null, checkoutOrders: [], recentOrders: [], recentAudits: [], orderFilter: 'All', orderQuery: '', orderStatus: 'ALL', orderType: 'ALL', supplierStatus: null, productTab: DON_LOGS_ENABLED ? 'DONMARKETPLACE' : 'OWN', selectedDonProduct: null, notifications: [], notificationForm: emptyNotification(), editingNotification: null,
     catalogQuery: '', catalogStatus: '', error: '', pageError: '', loading: false, drawer: null, editingProduct: null,
     productForm: emptyProduct(), socialStep: 1, socialGroup: '', pricingForm: emptyRule(), calculator: { cost: '', platform: '', productId: '', mode: 'FIXED', value: '', result: null, error: '' },
@@ -361,6 +364,7 @@ export async function mountAdminTools(root, options = {}) {
     return { productId: '', format: 'jsonl', content: '', source: 'text', authorizationConfirmed: false, single: { username: '', email: '', password: '', recoveryEmail: '', recoveryPassword: '', twoFactorSecret: '', notes: '', sourceRef: '' }, validating: false, committing: false, error: '' };
   }
   function clearPrivateAdminState() {
+    state.ops=null; state.report=null; state.ticketPage=0;
     state.summary = null; state.products = []; state.rules = []; state.imports = []; state.units = []; state.audits = [];
     state.supplier = null; state.checkoutOrders = []; state.recentOrders = []; state.recentAudits = []; state.orderFilter = 'All'; state.orderQuery = ''; state.orderStatus = 'ALL'; state.orderType = 'ALL'; state.supplierStatus = null;
     state.error = ''; state.pageError = ''; state.loading = false; state.drawer = null; state.editingProduct = null; state.selectedDonProduct = null;
@@ -391,7 +395,10 @@ export async function mountAdminTools(root, options = {}) {
     } catch (error) {
       const wrapped = new Error('network'); wrapped.status = 0; wrapped.code = controller.signal.aborted ? 'timeout' : 'network'; throw wrapped;
     } finally { clearTimeout(timer); endLoading(); }
-    if (response.status === 401) sessionCache = null;
+    if (response.status === 401 && path!=='/login') {
+      sessionCache=null; session=null; csrfToken=null;
+      if(root.__adminToolsMount===mountMarker && currentRoute!=='/admin/login') go('/admin/login');
+    }
     if (!response.ok) {
       const envelope = body?.error && typeof body.error === 'object' ? body.error : body || {};
       const error = new Error('request');
@@ -410,7 +417,7 @@ export async function mountAdminTools(root, options = {}) {
     return body || {};
   }
   async function loadSession(token = revision) {
-    if (sessionCache && Date.now() - sessionCache.at < SESSION_CACHE_MS) {
+    if (sessionCache && Date.now() - sessionCache.at < SESSION_CACHE_MS && sessionCache.expires > Date.now()) {
       session = sessionCache.user; csrfToken = sessionCache.csrfToken; setupReady = sessionCache.setupReady; state.error = '';
       return;
     }
@@ -418,7 +425,7 @@ export async function mountAdminTools(root, options = {}) {
       const result = await request('/session', { loadingLabel: 'Checking your admin session…' });
       if (!isCurrent(token)) return;
       session = result.user || null; csrfToken = result.csrfToken || null; setupReady = result.setupReady !== false;
-      sessionCache = session ? { user: session, csrfToken, setupReady, at: Date.now() } : null;
+      sessionCache = session ? { user: session, csrfToken, setupReady, at: Date.now(), expires:Date.parse(result.expiresAt) } : null;
       state.error = '';
     } catch (error) {
       if (!isCurrent(token)) return;
@@ -433,11 +440,12 @@ export async function mountAdminTools(root, options = {}) {
         const [result, , extras] = await Promise.all([
           request('/summary'),
           loadProducts(token),
-          Promise.allSettled([request('/commerce/orders?limit=8'), request('/audit?limit=8')]),
+          Promise.allSettled([request('/commerce/orders?limit=8'), request('/audit?limit=8'), request('/reports')]),
         ]);
         if (!isCurrent(token)) return; state.summary = result; state.supplier = result.supplier || null;
         // Orders and audit feeds are optional extras: a failure here must never break the overview.
-        const [ordersResult, auditResult] = extras;
+        const [ordersResult, auditResult, reports] = extras;
+        state.report = reports.status==='fulfilled' ? reports.value : null;
         state.recentOrders = ordersResult.status === 'fulfilled' && Array.isArray(ordersResult.value?.orders) ? ordersResult.value.orders : [];
         state.recentAudits = auditResult.status === 'fulfilled' && Array.isArray(auditResult.value?.events) ? auditResult.value.events : [];
       } else if (path === '/admin/products' || path === '/admin/pricing' || path === '/admin/inventory') {
@@ -455,6 +463,10 @@ export async function mountAdminTools(root, options = {}) {
         const result = await request('/notifications'); if (!isCurrent(token)) return; state.notifications = Array.isArray(result.notifications) ? result.notifications : [];
       } else if (path === '/admin/supplier') {
         const result = await request('/providers/status'); if (!isCurrent(token)) return; state.supplierStatus = result;
+      } else if (['/admin/support','/admin/activity','/admin/backups'].includes(path)) {
+        const result=await request(path==='/admin/support' ? '/tickets?page='+state.ticketPage : path.slice(6));
+        if (!isCurrent(token)) return;
+        state.ops=result;
       } else if (path === '/admin/audit-logs') {
         const result = await request('/audit'); if (!isCurrent(token)) return; state.audits = Array.isArray(result.events) ? result.events : [];
       }
@@ -479,7 +491,7 @@ export async function mountAdminTools(root, options = {}) {
   }
   function navItems() {
     return [
-      ['Overview', '/admin', 'home'], ['Products', '/admin/products', 'box'], ['Users', '/admin/users', 'user'], ['Orders', '/admin/orders', 'orders'], ['Sold logs', '/admin/sold-logs', 'check'], ['Notifications', '/admin/notifications', 'bell'], ['Supplier', '/admin/supplier', 'refresh'], ['Audit logs', '/admin/audit-logs', 'audit'],
+      ['Overview', '/admin', 'home'], ['Products', '/admin/products', 'box'], ['Users', '/admin/users', 'user'], ['Orders', '/admin/orders', 'orders'], ['Sold logs', '/admin/sold-logs', 'check'], ['Notifications', '/admin/notifications', 'bell'], ['Support', '/admin/support', 'help'], ['Supplier', '/admin/supplier', 'refresh'], ['Login history','/admin/activity','lock'], ['Backups','/admin/backups','box'], ['Audit logs', '/admin/audit-logs', 'audit'],
     ];
   }
   function adminLink(path, label, glyph) { return `<a class="ej-admin-nav-link ${(currentRoute === '/admin/checkout' ? '/admin/orders' : currentRoute) === path ? 'active' : ''}" href="${path}" data-admin-link="${path}">${icon(glyph, 18)}<span>${label}</span></a>`; }
@@ -492,11 +504,14 @@ export async function mountAdminTools(root, options = {}) {
         ['users','Users','Find a customer and review their account status.'],
         ['sold-logs','Sold logs','Look up past sales.'],
         ['notifications','Notifications','Review messages before sending them to customers.'],
+        ['support','Support','Read customer complaints, reply and mark them resolved.'],
+        ['activity','Login history','Review recent admin sign-ins and failed attempts.'],
+        ['backups','Backups','Check stored database snapshots and request a new one.'],
         ['audit-logs','Audit logs','Check which changes were made and when.'],
         ['supplier','Supplier','Check the connection if a service is unavailable.'],
       ].map(([path,label,help]) => `<a href="/admin/${path}" data-admin-link="/admin/${path}"><b>${label}</b><span>${help}</span></a>`).join('')}</div></details>${content}</main></div></div><div class="ej-admin-toast-slot" data-admin-toast aria-live="polite"></div>`;
   }
-  function pageTitle(path) { return ({ '/admin': 'Overview', '/admin/products': 'Products', '/admin/pricing': 'Products', '/admin/inventory': 'Products', '/admin/users': 'Users', '/admin/orders': 'Orders', '/admin/sold-logs': 'Sold logs', '/admin/checkout': 'Checkout', '/admin/notifications': 'Notifications', '/admin/supplier': 'Supplier', '/admin/audit-logs': 'Audit logs' })[path] || 'Admin'; }
+  function pageTitle(path) { return ({ '/admin': 'Overview', '/admin/products': 'Products', '/admin/pricing': 'Products', '/admin/inventory': 'Products', '/admin/users': 'Users', '/admin/orders': 'Orders', '/admin/sold-logs': 'Sold logs', '/admin/checkout': 'Checkout', '/admin/notifications': 'Notifications', '/admin/supplier': 'Supplier', '/admin/support':'Support', '/admin/activity':'Login history', '/admin/backups':'Backups', '/admin/audit-logs': 'Audit logs' })[path] || 'Admin'; }
   function authGate() {
     if (currentRoute === '/admin/login') return loginPage();
     if (!session) return shell(`<section class="ej-admin-empty ej-admin-gate"><div class="ej-admin-empty-icon">${icon('lock', 28)}</div><span class="ej-admin-eyebrow">ROLE-PROTECTED WORKSPACE</span><h1>Admin sign-in required</h1><p>No public or assumed admin access is available. Sign in with a server-confirmed admin account to continue.</p><a class="button" href="/admin/login" data-admin-link="/admin/login">Sign in securely ${icon('arrow', 16)}</a>${state.error ? `<div class="ej-admin-alert error" role="alert">${icon('warning', 17)}<span>${escapeHTML(state.error)}</span><button type="button" class="link-button" data-admin-action="retry-session">Retry</button></div>` : ''}</section>`);
@@ -514,7 +529,7 @@ export async function mountAdminTools(root, options = {}) {
   }
   function header(kicker, title, description, action = '') { return `<div class="ej-admin-page-head"><div><span class="ej-admin-eyebrow">${escapeHTML(kicker)}</span><h1>${title}</h1>${description ? `<p>${escapeHTML(description)}</p>` : ''}</div>${action}</div>`; }
   function alertBox(message, tone = 'error', retry = false) { return `<div class="ej-admin-alert ${tone}" role="alert">${icon(tone === 'error' ? 'warning' : 'check', 17)}<span>${escapeHTML(message)}</span>${retry ? '<button type="button" class="link-button" data-admin-action="retry-page">Retry</button>' : ''}</div>`; }
-  function loadingBox() { return `<div class="ej-admin-loading" aria-busy="true"><span class="loader"></span><span>Loading verified admin data…</span></div><div class="ej-admin-skeleton" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>`; }
+  function loadingBox() { return `<div class="ej-admin-loading" aria-busy="true"><span class="loader"></span><span>Loading…</span></div><div class="ej-admin-skeleton" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>`; }
   function metric(label, value, helper, glyph, tone = '') { return `<article class="ej-admin-metric ${tone}"><span class="ej-admin-metric-icon">${icon(glyph, 21)}</span><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong><small>${escapeHTML(helper)}</small></article>`; }
   function emptyState(title, message, glyph = 'file') { return `<div class="ej-admin-empty"><div class="ej-admin-empty-icon">${icon(glyph, 26)}</div><b>${escapeHTML(title)}</b><p>${escapeHTML(message)}</p></div>`; }
   function insightsMarkup() {
@@ -524,20 +539,65 @@ export async function mountAdminTools(root, options = {}) {
     const needsReview = orders.filter((order) => ['RECONCILIATION', 'FAILED'].includes(upper(order.status))).length;
     const inProgress = orders.filter((order) => ['PENDING', 'PROCESSING'].includes(upper(order.status))).length;
     const attention = [];
+    if(state.report?.mismatches || state.report?.retained) attention.push(['warning','Wallet records need review','Check the wallet activity panel above.','/admin#wallet-review']);
     if (needsReview) attention.push(['warning', `${needsReview} order${needsReview === 1 ? '' : 's'} need review`, 'Reconciliation or failed status', '/admin/checkout']);
     if (inProgress) attention.push(['refresh', `${inProgress} order${inProgress === 1 ? '' : 's'} in progress`, 'Waiting on confirmation', '/admin/checkout']);
     if (state.summary && Number(state.summary.available) === 0) attention.push(['box', 'No stock available', 'Add units to sell your own logs', '/admin/products']);
+    if(state.products.some(p=>p.status==='ACTIVE' && p.source==='OWN' && Number(p.counts?.AVAILABLE ?? p.availableCount)<=3)) attention.push(['box','Low stock','Review the low stock list before restocking.','/admin/products']);
     const attentionList = attention.length
       ? attention.map(([glyph, title, note, href]) => `<a class="ej-admin-attention-item" href="${href}" data-admin-link="${href}">${icon(glyph, 18)}<span><b>${escapeHTML(title)}</b><small>${escapeHTML(note)}</small></span>${icon('arrow', 15)}</a>`).join('')
-      : `<div class="ej-admin-attention-ok">${icon('check', 18)}<span><b>All clear</b><small>Nothing needs your attention right now.</small></span></div>`;
+      : `<div class="ej-admin-attention-ok">${icon('check', 18)}<span><b>No recent order alerts</b><small>Check the sales and stock panels for more details.</small></span></div>`;
     const recentOrders = orders.slice(0, 5);
     const recentAudits = audits.slice(0, 5);
     return `<section class="ej-admin-insights"><article class="ej-admin-panel"><div class="ej-admin-panel-head"><div><span class="ej-admin-eyebrow">NEEDS ATTENTION</span><h2>Today</h2></div></div><div class="ej-admin-attention">${attentionList}</div></article><article class="ej-admin-panel"><div class="ej-admin-panel-head"><div><span class="ej-admin-eyebrow">SALES</span><h2>Recent orders</h2></div><a class="link-button" href="/admin/checkout" data-admin-link="/admin/checkout">View all</a></div>${recentOrders.length ? `<ul class="ej-admin-feed">${recentOrders.map((order) => `<li><span><b><code>${escapeHTML(order.id || order.orderReference || '—')}</code></b><small>${dateLabel(order.updatedAt || order.createdAt)}</small></span><span class="ej-admin-feed-end"><span class="ej-admin-status ${statusClass(order.status)}">${escapeHTML(order.status || '—')}</span><small>${orderAmountLabel(order)}</small></span></li>`).join('')}</ul>` : `<p class="ej-admin-muted">No orders returned yet.</p>`}</article><article class="ej-admin-panel"><div class="ej-admin-panel-head"><div><span class="ej-admin-eyebrow">ACTIVITY</span><h2>Latest events</h2></div><a class="link-button" href="/admin/audit-logs" data-admin-link="/admin/audit-logs">Audit trail</a></div>${recentAudits.length ? `<ul class="ej-admin-feed">${recentAudits.map((event) => `<li><span><b>${escapeHTML(event.action || 'Event')}</b><small>${escapeHTML(event.actorEmail || '—')}</small></span><span class="ej-admin-feed-end"><small>${dateLabel(event.createdAt)}</small></span></li>`).join('')}</ul>` : `<p class="ej-admin-muted">No recent events returned.</p>`}</article></section>`;
   }
+  function reportPanel() {
+    const low=state.products.filter(p=>p.status==='ACTIVE' && p.source==='OWN' && Number(p.counts?.AVAILABLE ?? p.availableCount)<=3);
+    const report=state.report;
+    const stock=`<details class="ops-block"><summary>Low stock · ${low.length} listings with 3 or fewer units</summary>
+      ${low.map(p=>`<div class="ops-line"><span>${escapeHTML(p.name)}</span><b>${Number(p.counts?.AVAILABLE ?? p.availableCount)} left</b></div>`).join('')}
+      <a class="text-link" href="/admin/products" data-admin-link="/admin/products">Manage products</a></details>`;
+    if (!report) return stock+'<p role="status">Sales report unavailable. Refresh to retry.</p>';
+    const result=totals(reportRows(report,state.period));
+    return `<section class="ops-block"><div class="ops-head"><h2>Sales</h2><button class="button button-outline button-small" data-ops="csv">Export CSV</button></div>
+      <div class="ops-head">${[['today','Today'],['week','This week'],['month','This month']].map(([key,label])=>`<button class="ops-tab" aria-pressed="${key===state.period}" data-ops="period" data-period="${key}">${label}</button>`).join('')}</div>
+      <div class="ops-values"><div>Orders<b>${result.count}</b></div><div>Revenue<b>${minorMoneyLabel(result.revenue)}</b></div><div>Gross profit<b>${result.missing?'Incomplete':minorMoneyLabel(result.margin)}</b></div></div>
+      <small>Completed NGN orders by purchase date · Lagos time${result.missing?' · Missing cost on '+result.missing+' orders':''}</small></section>
+      ${stock}<details id="wallet-review" class="ops-block" ${location.hash==='#wallet-review'?'open':''}><summary>Wallet activity · ${report.mismatches} mismatches · ${report.retained} payment events to review</summary>
+      <p>Confirmed deposits are matched to wallet credits by reference, amount, currency and customer. Review discrepancies before adjusting balances.</p>
+      ${report.exceptions.map(x=>`<div class="ops-line"><b>${escapeHTML(x.reference)}</b><span>Payment ${escapeHTML(x.paid??'missing')} · Credit ${escapeHTML(x.credited??'missing')}</span></div>`).join('')}
+      ${report.events.map(e=>`<div class="ops-line"><span>${escapeHTML(e.eventId)}<small>${dateLabel(e.createdAt)}</small></span><b>${escapeHTML(e.status)}</b></div>`).join('')}
+      <h3>Recent transactions</h3>
+      ${report.ledger.map(t=>`<div class="ops-line"><span>${escapeHTML(t.reference)}<small>${dateLabel(t.createdAt)} · ${escapeHTML(t.type)}</small></span><span>${escapeHTML(t.currency)} ${escapeHTML(String(t.amount))}<small>${escapeHTML(t.status)}</small></span></div>`).join('')||'No wallet activity yet.'}</details>`;
+  }
+
+  function operationsPage() {
+    const data=state.ops;
+    let content='';
+    if(state.loading) content=loadingBox();
+    else if(data && currentRoute==='/admin/activity') {
+      content='<section class="ops-block"><h2>Recent admin sign-ins</h2>'+ (data.events.map(e=>`<div class="ops-line"><span>${escapeHTML(e.actor_email || 'Unidentified attempt')}<small>${dateLabel(e.created_at)}</small></span><b>${e.action==='LOGIN_SUCCESS'?'Signed in':'Failed'}</b></div>`).join('')||'No sign-ins recorded.')+'</section>';
+    } else if(data && currentRoute==='/admin/backups') {
+      content=`<section class="ops-block"><h2>Database snapshots</h2>${data.configured ? `<p>Restore and schedule snapshots in Railway.</p>
+        <button class="button button-small" data-ops="backup">Create backup</button>
+        ${data.backups.map(b=>`<div class="ops-line"><span>${dateLabel(b.createdAt)}</span><span>Expires ${dateLabel(b.expiresAt)}</span></div>`).join('')||'<p>No snapshots listed yet.</p>'}` : '<p>Backup controls are not connected. Set BACKUP_RAILWAY_PROJECT_TOKEN and BACKUP_DATABASE_VOLUME_INSTANCE_ID on the server for the PostgreSQL volume.</p>'}</section>`;
+    } else if(data) {
+      content=(data.tickets.map(t=>`<details class="ops-block"><summary>${escapeHTML(t.subject)} · ${escapeHTML(t.status)}</summary><small>${escapeHTML(t.email)} · ${dateLabel(t.updatedAt)}</small>
+        ${thread(t.messages,escapeHTML)}
+        ${t.status==='CLOSED'?'':`<form class="ops-reply" data-ticket="${escapeHTML(t.id)}" data-updated="${escapeHTML(t.updatedAt)}">
+          <label>Reply<textarea name="reply" required maxlength="4000" rows="3"></textarea></label>
+          <label><input name="resolve" type="checkbox"> Resolve after replying</label>
+          <button class="button button-small">Send reply</button><span role="alert"></span></form>`}</details>`).join('')||'<p>No tickets here.</p>')+
+        `<div class="ops-head">${state.ticketPage?'<button class="button button-small" data-ops="prev">Previous</button>':''}${data.more?'<button class="button button-small" data-ops="next">Next</button>':''}</div>`;
+    }
+    return shell(header('WORKSPACE',pageTitle(currentRoute),'','<button class="button button-small" data-admin-action="refresh-page">Refresh</button>')+
+      (state.pageError?alertBox(state.pageError):'')+content);
+  }
+
   function overviewPage() {
     const summary = state.summary || {};
 
-    return shell(`${header('WORKSPACE', 'Overview', 'Check what needs attention, then open a task.')}${state.pageError ? alertBox(state.pageError, 'error', true) : ''}${state.loading && !state.summary ? loadingBox() : `<section class="ej-admin-metrics">${metric('Total users', String(summary.totalUsers ?? '—'), `${summary.newUsers ?? 0} joined in the last 7 days`, 'user', 'orange')}${metric('Products', String(summary.products ?? '—'), 'Catalog records', 'box', 'orange')}${metric('Available stock', String(summary.available ?? '—'), 'Units ready to sell', 'warehouse', 'green')}${(DON_LOGS_ENABLED ? metric('External listings', String(state.products.filter((p) => p.source === 'DONMARKETPLACE').length || '—'), 'Supplier catalogue listings', 'refresh', 'yellow') : metric('Active listings', String(state.products.filter((p) => p.source === 'OWN' && p.status === 'ACTIVE').length), 'Live on the storefront', 'tag', 'yellow'))}</section>${insightsMarkup()}<section class="ej-admin-quick-grid">${[['products','Edit products','Prices, status and order limits','box'],['orders','Review orders','Payments and order status','orders']].map(([path,title,help,glyph]) => `<a href="/admin/${path}" data-admin-link="/admin/${path}" class="ej-admin-quick-card"><span>${icon(glyph,20)}</span><b>${title}</b><small>${help}</small>${icon('arrow',16)}</a>`).join('')}</section>`}`);
+    return shell(`${header('WORKSPACE', 'Overview', 'Check what needs attention, then open a task.', '<button class="button button-small" data-admin-action="refresh-page">Refresh</button>')}${state.pageError ? alertBox(state.pageError, 'error', true) : ''}${state.loading && !state.summary ? loadingBox() : `<section class="ej-admin-metrics">${metric('Total users', String(summary.totalUsers ?? '—'), `${summary.newUsers ?? 0} joined in the last 7 days`, 'user', 'orange')}${metric('Products', String(summary.products ?? '—'), 'Catalog records', 'box', 'orange')}${metric('Available stock', String(summary.available ?? '—'), 'Units ready to sell', 'warehouse', 'green')}${(DON_LOGS_ENABLED ? metric('External listings', String(state.products.filter((p) => p.source === 'DONMARKETPLACE').length || '—'), 'Supplier catalogue listings', 'refresh', 'yellow') : metric('Active listings', String(state.products.filter((p) => p.source === 'OWN' && p.status === 'ACTIVE').length), 'Live on the storefront', 'tag', 'yellow'))}</section>${reportPanel()}${insightsMarkup()}<section class="ej-admin-quick-grid">${[['products','Edit products','Prices, status and order limits','box'],['orders','Review orders','Payments and order status','orders']].map(([path,title,help,glyph]) => `<a href="/admin/${path}" data-admin-link="/admin/${path}" class="ej-admin-quick-card"><span>${icon(glyph,20)}</span><b>${title}</b><small>${help}</small>${icon('arrow',16)}</a>`).join('')}</section>`}`);
   }
   function pricingMarkup(pricing, compact = false) {
     if (!pricing) return '<span class="ej-admin-unknown">Pricing unavailable</span>';
@@ -840,6 +900,7 @@ export async function mountAdminTools(root, options = {}) {
     if (currentRoute === '/admin/checkout') return ordersPage();
     if (currentRoute === '/admin/notifications') return notificationsPage();
     if (currentRoute === '/admin/supplier') return supplierPage();
+    if (['/admin/support','/admin/activity','/admin/backups'].includes(currentRoute)) return operationsPage();
     if (currentRoute === '/admin/audit-logs') return auditPage();
     return overviewPage();
   }
@@ -881,7 +942,7 @@ export async function mountAdminTools(root, options = {}) {
         session = sessionResult.user || session; csrfToken = sessionResult.csrfToken || csrfToken; setupReady = sessionResult.setupReady !== false;
       }
       if (!session) throw Object.assign(new Error('no-session'), { status: 401 });
-      sessionCache = { user: session, csrfToken, setupReady, at: Date.now() };
+      sessionCache = { user: session, csrfToken, setupReady, at: Date.now(), expires:Date.parse(result.expiresAt) };
       logoutRetry = false; state.pageError = ''; state.error = ''; toast('Signed in to the admin workspace.', 'success'); go('/admin');
     } catch (error) { state.pageError = controlledError(error, 'Sign-in failed. Verify your credentials and try again.'); render(); }
     finally { busy = false; if (typeof options.navigate !== 'function' || !session) render(); }
@@ -1066,6 +1127,37 @@ export async function mountAdminTools(root, options = {}) {
     render();
   }
   function bind() {
+    root.querySelectorAll('[data-ops]').forEach(button=>button.addEventListener('click',async()=>{
+      const action=button.dataset.ops;
+      if(action==='period') { state.period=button.dataset.period; render(); return; }
+      if(action==='csv') return downloadFile('sales-'+state.period+'.csv',salesCSV(reportRows(state.report,state.period)),'text/csv');
+      if(action==='backup') {
+        if(!await confirmDialog('Request a PostgreSQL volume snapshot? Storage charges may apply.',{title:'Create backup',confirmLabel:'Create backup'})) return;
+        button.disabled=true;
+        try { await request('/backups',{method:'POST',body:'{}'}); toast('Snapshot requested. Refresh to check its status.','success'); }
+        catch {toast('Backup request could not be confirmed. Check Railway before retrying.','error');}
+        finally {button.disabled=false;}
+        return;
+      }
+      state.ticketPage=Math.max(0,state.ticketPage+(action==='next'?1:-1));
+      await loadRouteData(++revision,currentRoute);
+    }));
+    root.querySelectorAll('[data-ticket]').forEach(form=>form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const button=form.querySelector('button');
+      if(button.disabled) return;
+      button.disabled=true;
+      try {
+        await request('/tickets/'+encodeURIComponent(form.dataset.ticket),{method:'POST',body:JSON.stringify({
+          updatedAt:form.dataset.updated,message:form.elements.reply.value,resolve:form.elements.resolve.checked
+        })});
+        await loadRouteData(++revision,currentRoute);
+        toast('Reply sent.','success');
+      } catch(error) {
+        form.querySelector('[role=alert]').textContent=error.status===409?'This ticket changed. Copy your draft and refresh.':'Reply not confirmed. Check the ticket before retrying.';
+        button.disabled=false;
+      }
+    }));
     const search = root.querySelector('[data-product-search]');
     const status = root.querySelector('[data-product-status]');
     if (search && status) {
@@ -1305,6 +1397,15 @@ export async function mountAdminTools(root, options = {}) {
   document.addEventListener('visibilitychange', onVisibility);
 
   await loadSession(revision);
+  if (root.__adminToolsMount !== mountMarker) return;
+  clearTimeout(expiryTimer);
+  if (session && Number.isFinite(sessionCache?.expires)) {
+    const captured=sessionCache;
+    expiryTimer=setTimeout(()=>{
+      if (root.__adminToolsMount!==mountMarker || sessionCache!==captured || !session || !location.pathname.startsWith('/admin')) return;
+      sessionCache=null; session=null; csrfToken=null; go('/admin/login');
+    },Math.max(0,captured.expires-Date.now()));
+  }
   render();
   if (session && currentRoute !== '/admin/login') void loadRouteData(revision, currentRoute);
 }

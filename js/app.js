@@ -3,6 +3,7 @@ import { balanceCard, accountTabs, mobileMarketNav, bindPasswords, hasBalance } 
 import './theme.js';
 import './motion.js';
 import { api, ApiError, getApiBase } from './api.js';
+import { downloadFile, thread, screenshotData } from './operations.js';
 import { mountAdminTools } from './admin-tools.js';
 import { beginLoading } from './loading.js';
 import { renderNumbersPage, renderNumberOrderPage } from './numbers.js';
@@ -176,11 +177,11 @@ function supportTicketHistoryPanel() {
   } else if (!state.user) {
     content = `<div class="empty-state"><span>${icon('user', 23)}</span><b>Sign in to view ticket history</b><p>Customer support records are only loaded for a verified session.</p><a data-link class="button button-small" href="/login">Sign in</a></div>`;
   } else if (state.supportTickets === null) {
-    content = `<div class="empty-state"><span>${icon('clock', 23)}</span><b>Loading requests…</b><p>Retrieving your support history.</p></div>`;
+    content = state.apiMessage ? '<p role="alert">Could not load requests. Reopen Support to retry.</p>' : `<div class="empty-state"><span>${icon('clock', 23)}</span><b>Loading requests…</b><p>Retrieving your support history.</p></div>`;
   } else if (!state.supportTickets.length) {
     content = `<div class="empty-state"><span>${icon('help', 23)}</span><b>No support requests yet</b><p>Your support requests will appear here.</p></div>`;
   } else {
-    content = `<div class="notification-list">${state.supportTickets.map((ticket) => `<article class="notification-item"><span class="notification-icon brown">${icon('help', 19)}</span><div class="notification-copy"><b>${escapeHTML(ticket.subject || ticket.title || 'Support request')}</b><p>Status: ${escapeHTML(ticket.status || '—')}</p><small>${escapeHTML(apiDate(ticket.createdAt || ticket.updatedAt))}</small></div></article>`).join('')}</div>`;
+    content = `<div class="notification-list">${state.supportTickets.map((ticket) => `<article class="notification-item"><span class="notification-icon brown">${icon('help', 19)}</span><div class="notification-copy"><b>${escapeHTML(ticket.subject || ticket.title || 'Support request')}</b><p>Status: ${escapeHTML(ticket.status || '—')}</p><small>${escapeHTML(apiDate(ticket.updatedAt || ticket.createdAt))}</small>${thread(ticket.messages,escapeHTML)}</div></article>`).join('')}</div>`;
   }
   return `<section class="panel support-history-panel"><div class="panel-head"><div><span class="eyebrow">YOUR ACCOUNT</span><h2>Support request history</h2></div></div>${content}</section>`;
 }
@@ -948,7 +949,7 @@ function authPage(kind) {
 function walletPage() {
   const balance = getApiBase() ? state.wallet?.balance : 12500;
   const balanceCaption = !getApiBase() ? 'Preview balance' : !state.loaded.wallet ? 'Checking balance…' : state.walletStatus || 'Checking balance…';
-  const transactions = state.transactions !== null ? mapTransactions(state.transactions).slice(0, 3) : (getApiBase() ? [] : sampleTransactions.slice(0, 3));
+  const transactions = state.walletRows ? mapTransactions(state.walletRows).slice(0, 3) : (getApiBase() ? [] : sampleTransactions.slice(0, 3));
   return accountShell('wallet', `${pageHeading('YOUR MONEY', 'Wallet', 'Manage bank transfers and review recent activity.')}
     <section class="wallet-layout">${balanceCard(balance, formatAmount, state.balanceHidden, balanceCaption, state.walletBusy)}<article class="panel wallet-fund-card">${getApiBase() ? `<button class="button button-outline button-small ej-refresh" type="button" data-action="refresh-wallet" ${state.walletBusy || !state.loaded.wallet ? 'disabled' : ''}>${icon('arrows', 15)} ${state.walletBusy || !state.loaded.wallet ? 'Checking…' : 'Check for deposit'}</button>` : ''}${getApiBase() && !state.accountChecked ? `<p role="status">${state.loaded.wallet && !state.walletBusy ? 'Bank details unavailable. Try checking again.' : 'Loading bank details…'}</p>` : `<div class="panel-head"><div><span class="eyebrow">FUND YOUR WALLET</span><h2>Add money to your wallet</h2></div><span class="secure-pill">${icon('bank', 15)} Bank transfer</span></div><p>${state.account ? 'A fee may apply. Check the account name before sending money. Your wallet is credited automatically once the bank confirms the payment.' : 'Get a personal bank account for your wallet. A fee may apply to deposits.'}</p>${state.account ? `<div class="account-details"><div class="account-created"><span>${icon('check', 18)} Your account is ready</span><small>Always check that the account name matches before you send money.</small></div><dl><div><dt>Bank</dt><dd>${escapeHTML(state.account.bankName || '—')}</dd></div><div><dt>Account name</dt><dd>${escapeHTML(state.account.accountName || '—')}</dd></div><div><dt>Account number</dt><dd><strong>${escapeHTML(state.account.accountNumber || '—')}</strong><button class="icon-button" data-action="copy-account" aria-label="Copy account number">${icon('copy', 17)}</button></dd></div></dl><div class="account-actions"><button class="button button-small" type="button" data-action="copy-account">${icon('copy', 15)} Copy account number</button><button class="button button-outline button-small" type="button" data-action="copy-account-details">Copy all details</button></div></div><ol class="deposit-steps"><li><b>Copy</b> the account number</li><li><b>Transfer</b> any amount from your bank app</li><li><b>Done</b> – your balance updates automatically</li></ol><p class="muted-caption">A fee may be deducted from deposits. If a transfer has not appeared after a few minutes, tap “Check for deposit” or contact support with your transfer reference.</p>` : `<form class="inline-account-form" data-form="virtual-account"><label>Phone number for your account<input name="phoneNumber" type="tel" required minlength="7" placeholder="e.g. 0810 123 4567"></label><button class="button" type="submit">Create deposit account ${icon('arrow', 16)}</button></form><p class="muted-caption">You only need to do this once. The same account is used for all your future deposits.</p>`}`}</article></section>
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Wallet transactions</h2></div><a data-link class="text-link" href="/transactions">View all ${icon('arrow', 14)}</a></div>${transactionRows(transactions)}${getApiBase() ? '' : `<div class="preview-footnote">${icon('eye', 15)} Example wallet activity only.</div>`}</section>`);
@@ -1001,8 +1002,30 @@ function orderRows(orders, filter = 'All orders', expanded = false) {
   }).join('')}</div>`;
 }
 
+async function readLedger(append) {
+  const session=state.loaded;
+  const key=session.ledger=Symbol();
+  state.txBusy=true;
+  state.txError='';
+  try {
+    const previous=append ? state.transactions||[] : [];
+    const response=await api.transactions({...state.txQuery,offset:previous.length});
+    if (session!==state.loaded || key!==session.ledger) return;
+    state.transactions=[...new Map([...previous,...apiRows(response,'transactions')].map(item=>[item.id||item.reference,item])).values()];
+    state.txMore=response.more;
+  } catch(error) {
+    if(session!==state.loaded || key!==session.ledger) return;
+    state.txError=error.message || 'Could not load transactions. Try again.';
+  } finally {
+    if(session===state.loaded && key===session.ledger) {
+      state.txBusy=false;
+      if(location.pathname.replace(/\/$/,'')==='/transactions') render();
+    }
+  }
+}
+
 function transactionRows(rows) {
-  return `<div class="transaction-list">${rows.map((tx) => `<div class="transaction-row"><span class="transaction-icon ${tx.direction === 'in' ? 'in' : 'out'}">${icon(tx.direction === 'in' ? 'arrows' : 'bag', 18)}</span><span class="transaction-copy"><b>${escapeHTML(tx.type)}</b><small>${escapeHTML(tx.date)} · ${escapeHTML(tx.reference)}</small></span><span class="transaction-amount ${tx.direction === 'in' ? 'positive' : ''}">${tx.direction === 'in' ? '+' : '−'}${formatAmount(tx.amount)}<small>${escapeHTML(tx.status)}</small></span></div>`).join('')}</div>`;
+  return `<div class="transaction-list">${rows.map((tx) => `<div class="transaction-row"><span class="transaction-icon ${tx.direction === 'in' ? 'in' : 'out'}">${icon(tx.direction === 'in' ? 'arrows' : 'bag', 18)}</span><span class="transaction-copy"><b>${escapeHTML(tx.type)}</b><small>${escapeHTML(tx.date)} · ${escapeHTML(tx.reference)}</small></span><span class="transaction-amount ${tx.direction === 'in' ? 'positive' : ''}">${tx.direction === 'in' ? '+' : '−'}${formatAmount(tx.amount)}<small>${escapeHTML(tx.status)}</small>${getApiBase() && tx.status==='COMPLETED' ? `<button type="button" class="text-link ops-receipt" data-receipt="${escapeHTML(tx.reference)}">Receipt</button>` : ''}</span></div>`).join('')}</div>`;
 }
 
 function apiRows(result, key) {
@@ -1157,7 +1180,7 @@ function transactionsPage() {
     ? transactionRows(rows)
     : `<div class="empty-state"><span>${icon('filter', 24)}</span><b>${all.length ? 'No transactions match' : 'No transactions yet'}</b><p>${all.length ? 'Try a different filter.' : 'Your deposits and purchases will appear here.'}</p>${all.length ? '<button class="button button-small" type="button" data-action="tx-reset">Clear filters</button>' : ''}</div>`;
   return accountShell('transactions', `${pageHeading('WALLET LEDGER', 'Transaction history', 'A clear record of wallet credits, purchases, and other account activity.')}
-    <section class="panel"><div class="panel-head"><div><span class="eyebrow">YOUR WALLET</span><h2>Transactions</h2></div><button class="button button-outline button-small" type="button" aria-expanded="${Boolean(state.txFilterOpen)}" data-action="filter-transactions">${icon('filter', 16)} Filter${activeCount ? ` (${activeCount})` : ''}</button></div>${panel}<div class="filter-chips" role="group" aria-label="Transaction type">${chips}</div>${body}${getApiBase() ? '' : `<div class="preview-footnote">${icon('eye', 15)} Preview only. These transactions are examples.</div>`}</section>`);
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">YOUR WALLET</span><h2>Transactions</h2></div><button class="button button-outline button-small" type="button" aria-expanded="${Boolean(state.txFilterOpen)}" data-action="filter-transactions">${icon('filter', 16)} Filter${activeCount ? ` (${activeCount})` : ''}</button></div>${getApiBase() ? `<form class="ops-search" data-ledger><label>Reference or description<input name="q" maxlength="120" type="search" value="${escapeHTML(state.txQuery?.q||'')}"></label><label>From (WAT)<input type="date" name="from" value="${escapeHTML(state.txQuery?.from||'')}"></label><label>To (WAT)<input type="date" name="to" value="${escapeHTML(state.txQuery?.to||'')}"></label><button class="button button-small">Search</button><button type="button" class="text-link" data-action="tx-reset">Reset</button></form>` : ''}${panel}<div class="filter-chips" role="group" aria-label="Transaction type">${chips}</div>${state.txError ? '<p role="alert">'+escapeHTML(state.txError)+'</p>' : ''}${state.txBusy || (getApiBase() && !state.transactions && !state.txError) ? '<div class="ops-skeleton" role="status" aria-label="Loading transactions"></div>' : body}${state.txMore && !state.txBusy ? '<button class="text-link" data-ledger-more>Load more transactions</button>':''}${getApiBase() ? '' : `<div class="preview-footnote">${icon('eye', 15)} Preview only. These transactions are examples.</div>`}</section>`);
 }
 
 const profileTabs = [
@@ -1204,7 +1227,7 @@ function profilePage() {
       </div>
       <div class="settings-content">
       <section class="panel settings-panel" ${panelAttrs('personal')}><div class="panel-head"><div><span class="eyebrow">YOUR PROFILE</span><h2>Personal information</h2></div><span class="avatar avatar-large">${escapeHTML((user.fullName || 'H').slice(0, 1))}</span></div><form class="stack-form form-two-col" data-form="profile"><label>Full name<input name="fullName" required value="${escapeHTML(user.fullName || '')}"></label><label>Email address<input name="email" type="email" value="${escapeHTML(user.email || '')}" readonly></label><label>Phone number<input name="phoneNumber" type="tel" value="${escapeHTML(user.phoneNumber || '')}"></label><div class="form-end"><button class="button button-small" type="submit">Update profile</button></div></form></section>
-      <section class="panel settings-panel" ${panelAttrs('security')}><div class="panel-head"><div><span class="eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div>${icon('shield', 22, 'panel-head-icon')}</div><form class="stack-form form-two-col" data-form="password"><label>Current password<input name="currentPassword" type="password" required autocomplete="current-password"></label><label>New password<input name="newPassword" type="password" required minlength="8" autocomplete="new-password"></label><div class="form-end"><button class="button button-small" type="submit">Update password</button></div></form></section>
+      <section class="panel settings-panel" ${panelAttrs('security')}><div class="panel-head"><div><span class="eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div>${icon('shield', 22, 'panel-head-icon')}</div><form class="stack-form form-two-col" data-form="password"><label>Current password<input name="currentPassword" type="password" required autocomplete="current-password"></label><label>New password<input name="newPassword" type="password" required minlength="8" autocomplete="new-password"></label><div class="form-end"><button class="button button-small" type="submit">Update password</button></div></form><details class="ops-block"><summary>Recent successful logins</summary>${state.logins?.map(e=>'<p>'+escapeHTML(new Date(e.createdAt).toLocaleString('en-NG'))+'</p>').join('') || (state.logins ? 'No recorded logins yet.' : 'Login history unavailable.')}</details></section>
       <section class="panel settings-panel" ${panelAttrs('notifications')}><div class="panel-head"><div><span class="eyebrow">PREFERENCES</span><h2>Notifications</h2></div></div><label class="preference-row"><span><b>Account and order updates</b><small>Important changes to orders, wallet and security.</small></span><input type="checkbox" checked disabled aria-label="Account and order updates"></label><p class="preview-footnote">Notification preferences can’t be changed here yet.</p></section>
 
     </div></div>`);
@@ -1233,7 +1256,7 @@ function notificationsPage() {
 }
 
 function supportPage() {
-  return `<div class="site-public">${publicHeader()}<main class="support-page page-wrap">${previewNotice()}<section class="support-hero" id="about"><div><span class="eyebrow">ABOUT EMMYJOSH LOGS</span><h1>Digital services,<br><span>made clearer.</span></h1><p>Emmyjosh Logs Marketplace brings together lawful digital services and account tools in a straightforward experience.</p><a data-link class="button" href="/marketplace">Explore marketplace ${icon('arrow', 17)}</a></div><div class="support-brand-visual">${logo('support-logo')}<span>YOUR TRUSTED LOGS &amp; VIRTUAL NUMBER HUB</span><div class="support-swoosh"></div></div></section><section class="support-content-grid"><article class="panel" id="contact"><div class="panel-head"><div><span class="eyebrow">WE’RE HERE TO HELP</span><h2>Contact support</h2></div>${icon('help', 23, 'panel-head-icon')}</div><p>Send a question or tell us what you need help with. Sign in to send a ticket. Never share passwords or verification codes.</p><form class="stack-form" data-form="support"><label>Subject<input name="subject" required minlength="3" maxlength="160" placeholder="How can we help?"></label><label>Message<textarea name="body" required minlength="3" maxlength="4000" rows="5" placeholder="Share a few details…"></textarea></label><button class="button" type="submit">Send support request ${icon('arrow', 17)}</button><p class="form-feedback" data-feedback></p></form></article><aside class="policy-panel"><span class="eyebrow">HELPFUL INFORMATION</span><a id="terms" href="#terms">Terms of service <small>Content pending</small><span>›</span></a><a id="privacy" href="#privacy">Privacy policy <small>Content pending</small><span>›</span></a><a id="refunds" href="#refunds">Refund information <small>Content pending</small><span>›</span></a><p id="password">Self-service password reset is currently unavailable.</p><div class="policy-note">${icon('shield', 18)}<p>Payment questions are reviewed against confirmed payment records.</p></div></aside></section></main>${siteFooter()}</div><div class="toast-slot" aria-live="polite"></div>`;
+  return `<div class="site-public">${publicHeader()}<main class="support-page page-wrap">${previewNotice()}<section class="support-hero" id="about"><div><span class="eyebrow">ABOUT EMMYJOSH LOGS</span><h1>Digital services,<br><span>made clearer.</span></h1><p>Emmyjosh Logs Marketplace brings together lawful digital services and account tools in a straightforward experience.</p><a data-link class="button" href="/marketplace">Explore marketplace ${icon('arrow', 17)}</a></div><div class="support-brand-visual">${logo('support-logo')}<span>YOUR TRUSTED LOGS &amp; VIRTUAL NUMBER HUB</span><div class="support-swoosh"></div></div></section><section class="support-content-grid"><article class="panel" id="contact"><div class="panel-head"><div><span class="eyebrow">WE’RE HERE TO HELP</span><h2>Contact support</h2></div>${icon('help', 23, 'panel-head-icon')}</div><p>Send a question or tell us what you need help with. Sign in to send a ticket. Never share passwords or verification codes.</p><form class="stack-form" data-form="support"><label>Order reference (optional)<input name="orderReference" maxlength="120" placeholder="From your order history"></label><label>Screenshot (optional)<input type="file" name="screenshot" accept="image/jpeg,image/png,image/webp"><small>Up to 6 MB. Hide passwords, codes and payment details first.</small></label><label>Subject<input name="subject" required minlength="3" maxlength="160" placeholder="How can we help?"></label><label>Message<textarea name="body" required minlength="3" maxlength="4000" rows="5" placeholder="Share a few details…"></textarea></label><button class="button" type="submit">Send support request ${icon('arrow', 17)}</button><p class="form-feedback" data-feedback></p></form></article><aside class="policy-panel"><span class="eyebrow">HELPFUL INFORMATION</span><a id="terms" href="#terms">Terms of service <small>Content pending</small><span>›</span></a><a id="privacy" href="#privacy">Privacy policy <small>Content pending</small><span>›</span></a><a id="refunds" href="#refunds">Refund information <small>Content pending</small><span>›</span></a><p id="password">Self-service password reset is currently unavailable.</p><div class="policy-note">${icon('shield', 18)}<p>Payment questions are reviewed against confirmed payment records.</p></div></aside></section></main>${siteFooter()}</div><div class="toast-slot" aria-live="polite"></div>`;
 }
 
 function adminSidebar(active) {
@@ -1325,7 +1348,7 @@ function render() {
   }
   const query = new URLSearchParams(window.location.search);
   document.title = route === '/' ? 'Emmyjosh Logs Marketplace' : `${route.split('/').filter(Boolean).at(-1)?.replaceAll('-', ' ') || 'Marketplace'} · Emmyjosh Logs`;
-  const managedAdminRoutes = ['/admin', '/admin/login', '/admin/products', '/admin/pricing', '/admin/inventory', '/admin/users', '/admin/orders', '/admin/sold-logs', '/admin/checkout', '/admin/notifications', '/admin/supplier', '/admin/audit-logs'];
+  const managedAdminRoutes = ['/admin/support','/admin/activity','/admin/backups','/admin', '/admin/login', '/admin/products', '/admin/pricing', '/admin/inventory', '/admin/users', '/admin/orders', '/admin/sold-logs', '/admin/checkout', '/admin/notifications', '/admin/supplier', '/admin/audit-logs'];
   if (route.startsWith('/admin/') && !managedAdminRoutes.includes(route)) {
     history.replaceState({}, '', '/admin/login');
     return render();
@@ -1356,6 +1379,11 @@ function render() {
   else if (route === '/support') { app.innerHTML = supportPage(); app.querySelector('.support-page')?.insertAdjacentHTML('beforeend', supportTicketHistoryPanel()); }
   else if (route === '/admin' || route.startsWith('/admin/')) app.innerHTML = adminPage(route);
   else app.innerHTML = `<div class="not-found"><a data-link href="/">${logo()}</a><h1>Page not found</h1><p>That page isn’t available.</p><a data-link class="button" href="/">Return home ${icon('arrow', 16)}</a></div>`;
+  const dataField=ACCOUNT_DATA_KEYS[route];
+  if(dataField && route!=='/transactions' && state.user && getApiBase() && state[dataField]==null && !state.apiMessage) {
+    const panel=app.querySelector('.app-content .panel, .support-page .notification-list');
+    if(panel) panel.insertAdjacentHTML('afterbegin','<div class="ops-skeleton" role="status" aria-label="Loading account data"></div>');
+  }
   bindEvents();
   if (['/', '/login', '/register'].includes(route)) initLanding();
   if ((route === '/' || route === '/marketplace') && !state.ownProductsLoaded) {
@@ -1395,6 +1423,10 @@ function render() {
 }
 
 function navigate(target) {
+  // Refresh live account data when returning, without discarding already rendered rows.
+  if (state.user && ['/transactions','/support','/notifications','/orders','/dashboard'].includes(target)) {
+    state.loaded[target]=false;
+  }
   if (target !== '/') landingAnimated = false;
   if (!target.startsWith('/orders/') && !target.startsWith('/numbers/orders/')) {
     state.delivery = null;
@@ -1449,6 +1481,8 @@ function clearPrivateCaches() {
   state.accountChecked = false; state.walletStatus = ''; state.walletBusy = false;
   stopSessionMonitor();
   state.loaded = {};
+  state.logins=null; state.walletRows=null; state.txQuery={}; state.txMore=false; state.txError=''; state.txBusy=false;
+  state.txFilter='All'; state.txStatus='All';
   for (const key of ['dashboard','wallet','orders','transactions','notifications','supportTickets','profile','account','orderDetail','delivery','numberOrder','numberCatalog']) state[key] = null;
   state.orderDetailRequestId = '';
   state.numberError = '';
@@ -1610,20 +1644,30 @@ async function loadProduct(id) {
 }
 
 async function loadAccountPage(route) {
+  const session=state.loaded;
   try {
     if (route === '/dashboard') {
       const result = await api.dashboard();
+      if (session!==state.loaded) return;
       state.dashboard = result.summary || result.dashboard || result;
     } else if (route === '/orders') {
-      state.orders = apiRows(await api.orders(), 'orders');
+      const result=await api.orders();
+      if(session!==state.loaded) return;
+      state.orders=apiRows(result,'orders');
     } else if (route === '/transactions') {
-      state.transactions = apiRows(await api.transactions(), 'transactions');
+      return await readLedger(false);
     } else if (route === '/notifications') {
-      state.notifications = apiRows(await api.notifications(), 'notifications');
+      const result=await api.notifications();
+      if(session!==state.loaded) return;
+      state.notifications=apiRows(result,'notifications');
     } else if (route === '/support') {
-      state.supportTickets = apiRows(await api.supportTickets(), 'tickets');
+      const result=await api.supportTickets();
+      if(session!==state.loaded) return;
+      state.supportTickets=apiRows(result,'tickets');
     } else if (route === '/profile') {
-      const result = await api.profile();
+      const [result,activity] = await Promise.all([api.profile(),api.loginHistory().catch(()=>null)]);
+      if(session!==state.loaded) return;
+      state.logins=activity?.events;
       state.profile = result.user || result.profile || result;
       state.user = state.profile;
     }
@@ -1632,11 +1676,11 @@ async function loadAccountPage(route) {
     state.authMessage = '';
     if (window.location.pathname.replace(/\/$/, '') === route) render();
   } catch (error) {
+    if(session!==state.loaded) return;
     state.apiMessage = error.message;
     if ([401, 403].includes(error.status)) {
       state.user = null; state.profile = null; state.dashboard = null; state.wallet = null;
-      state.orders = null; state.transactions = null; state.notifications = null; state.supportTickets = null; state.account = null;
-      state.loaded = {};
+      clearPrivateCaches();
     }
     state.authMessage = [401, 403].includes(error.status)
       ? 'Your session has ended. Sign in again.'
@@ -1675,7 +1719,8 @@ async function loadWalletAccount() {
     received = true;
   }
   if (transactionResult.status === 'fulfilled') {
-    state.transactions = apiRows(transactionResult.value, 'transactions');
+    state.walletRows = apiRows(transactionResult.value, 'transactions');
+    state.loaded['/transactions']=false;
     received = true;
   }
   const authFailure = [walletResult, accountResult, transactionResult]
@@ -1834,6 +1879,20 @@ async function loadOrderDetail(id) {
 }
 
 function bindEvents() {
+  app.querySelector('[data-ledger]')?.addEventListener('submit',e=>{
+    e.preventDefault();
+    const query=Object.fromEntries(new FormData(e.currentTarget));
+    if(query.from && query.to && query.from>query.to) return toast('Check the date range.','error');
+    state.txQuery=query;
+    state.txStatus='All'; state.txFilter='All'; state.transactions=null; state.txMore=false;
+    void readLedger(false); render();
+  });
+  app.querySelector('[data-ledger-more]')?.addEventListener('click',e=>{e.currentTarget.disabled=true; void readLedger(true);});
+  app.querySelectorAll('[data-receipt]').forEach(button=>button.addEventListener('click',()=>{
+    const tx=mapTransactions([...(state.walletRows||[]),...(state.transactions||[])]).find(item=>item.reference===button.dataset.receipt);
+    if(!tx || tx.status!=='COMPLETED') return;
+    downloadFile('wallet-receipt.txt',['EmmyJosh Logs','Transaction receipt',tx.type,tx.date,tx.reference,formatAmount(tx.amount),tx.status].join('\r\n'));
+  }));
   bindProfileTabs();
   bindPasswords(app);
   bindPricePreview();
@@ -1924,7 +1983,11 @@ function bindEvents() {
       }
       if (kind === 'support') {
         if (!getApiBase() || !state.user) throw new ApiError('Sign in before submitting a support ticket.', 401, 'AUTH_REQUIRED');
-        await api.createSupportTicket(values.subject, values.body); state.apiConnected = true;
+        const session=state.loaded;
+        const image=await screenshotData(values.screenshot);
+        if(session!==state.loaded) return;
+        await api.createSupportTicket(values.subject, values.body, values.orderReference, image); state.apiConnected = true;
+        if(session!==state.loaded) return;
         state.supportTickets = null; state.loaded['/support'] = false;
         form.reset(); render(); toast('Support request received.', 'success'); return;
       }
@@ -2133,7 +2196,7 @@ function bindEvents() {
     if (action === 'tx-filter') { state.txFilter = control.dataset.filter || 'All'; render(); }
     if (action === 'tx-status') { state.txStatus = control.dataset.value || 'All'; render(); }
     if (action === 'tx-sort') { state.txSort = control.dataset.value === 'old' ? 'old' : 'new'; render(); }
-    if (action === 'tx-reset') { state.txFilter = 'All'; state.txStatus = 'All'; state.txSort = 'new'; render(); }
+    if (action === 'tx-reset') { state.txQuery={}; if(getApiBase()) { state.transactions=null; state.txMore=false; void readLedger(false); } state.txFilter = 'All'; state.txStatus = 'All'; state.txSort = 'new'; render(); }
     if (action === 'copy-account-details') {
       const acct = state.account;
       if (!acct?.accountNumber) return toast('No account details are available.', 'error');

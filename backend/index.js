@@ -908,6 +908,7 @@ function createAdminRouter(options = {}) {
       ).catch(() => {});
 
       body.csrfToken = token;
+      body.expiresAt = asDate(session.expires_at);
     }
 
     res.json(body);
@@ -981,6 +982,7 @@ function createAdminRouter(options = {}) {
     res.json({
       user: { id: candidate.id, email: candidate.email, role: 'ADMIN' },
       csrfToken: rawCsrfToken,
+      expiresAt: new Date(Date.now()+8*3600000).toISOString(),
     });
 
     // Housekeeping runs after the response so it never slows sign-in.
@@ -1004,6 +1006,8 @@ function createAdminRouter(options = {}) {
     res.clearCookie(COOKIE, cookieOptions());
     res.json({ ok: true });
   }));
+
+  require('./operations').mount({router, db, auth, writeAuth, use, rows, exec, inTransaction, apiError, audit});
 
   router.get('/summary', auth, use(async (req, res) => {
     const [products, available, imports, rules] = await Promise.all([

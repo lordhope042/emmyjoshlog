@@ -348,7 +348,7 @@ async function adminProductSql(db, productId, lock = false) {
     try { unitMinor = calculateRetail({ costMinor: cost, mode: 'MANUAL', value: String(rule.value) }); } catch { return null; }
     unitMinor = normalizeMinor(unitMinor, 'price'); if (cost != null && unitMinor < cost) return null;
   }
-  return { id: product.id, name: product.name, description: product.description, unitMinor, currency: 'NGN', status: product.status,
+  return { id: product.id, name: product.name, description: product.description, unitMinor, unitCost:product.acquisition_cost_minor, currency: 'NGN', status: product.status,
     source: product.source, minQty: Number(product.min_qty || 1), maxQty: Number(product.max_qty || 1), categorySlug: /number/i.test(String(product.platform || '')) ? 'virtual-numbers' : 'logs' };
 }
 async function legacyProductSql(db, productId, lock = false) {
@@ -515,7 +515,7 @@ async function createCheckout(input) {
     const deliveryCiphertext = encryptPayload({ lines: allocation.lines }, requireSecret());
     await exec(tx, "UPDATE `Order` SET status='COMPLETED',updatedAt=CURRENT_TIMESTAMP(3) WHERE id=? AND status='PROCESSING'", [inserted.orderId]);
     const meta = { orderId: inserted.orderId, userId: input.userId, source, idempotencyKey: key, requestHash, state: 'COMPLETED', quantity, retailMinor: totalMinor.toString(), costMinor: null, currency: 'NGN' };
-    await exec(tx, 'INSERT INTO ej_checkout_orders (order_id,user_id,source,idempotency_key,request_hash,state,quantity,retail_minor,currency,metadata_json,allocation_ciphertext,delivery_ciphertext) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [inserted.orderId, input.userId, source, key, requestHash, 'COMPLETED', quantity, totalMinor.toString(), 'NGN', jsonValue(meta), encryptPayload({ allocation: allocation.allocation }, requireSecret()), deliveryCiphertext]);
+    await exec(tx, 'INSERT INTO ej_checkout_orders (order_id,user_id,source,idempotency_key,request_hash,state,quantity,retail_minor,cost_minor,currency,metadata_json,allocation_ciphertext,delivery_ciphertext) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', [inserted.orderId, input.userId, source, key, requestHash, 'COMPLETED', quantity, totalMinor.toString(), product.unitCost == null ? null : (BigInt(product.unitCost)*BigInt(quantity)).toString(), 'NGN', jsonValue(meta), encryptPayload({ allocation: allocation.allocation }, requireSecret()), deliveryCiphertext]);
     const found = await findOrderSql(tx, inserted.orderId, input.userId); return { order: found.order, replayed: false };
   }));
 }

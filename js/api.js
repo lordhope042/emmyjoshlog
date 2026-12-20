@@ -170,6 +170,16 @@ async function csrfToken() {
   return csrfState.promise;
 }
 
+// Share only concurrent account reads inside the same authenticated session.
+const accountReads=new Map();
+function accountRead(path) {
+  const key=authGeneration+':'+path;
+  if(!accountReads.has(key)) {
+    const pending=request(path,{quiet:true}).finally(()=>{ if(accountReads.get(key)===pending) accountReads.delete(key); });
+    accountReads.set(key,pending);
+  }
+  return accountReads.get(key);
+}
 async function request(path, options = {}, retry = true) {
   const requestGeneration = authGeneration;
   const method = String(options.method || 'GET').toUpperCase();
@@ -180,6 +190,7 @@ async function request(path, options = {}, retry = true) {
     throw new ApiError('Please sign in to continue.', 401, 'AUTH_REQUIRED');
   }
   if (write) {
+    accountReads.clear();
     const token = await csrfToken();
     if (requestGeneration !== authGeneration) throw new ApiError('The account session changed before this request was sent.', 0, 'SESSION_CHANGED');
     headers.set('X-CSRF-Token', token);
@@ -254,18 +265,18 @@ export const api = {
   login(data) { return authenticate('/auth/login', data); },
   async logout() { resetAuthContext(); try { return await request('/auth/logout', { method: 'POST', body: {} }); } finally { invalidateCsrf(); clearIdempotencyKeys(); } },
   async me({ quiet = false } = {}) { const result = await request('/auth/me', { quiet }); setCustomerContext(result); return result; },
-  profile() { return request('/users/me'); },
+  profile() { return accountRead('/users/me'); },
   updateProfile(data) { return request('/users/me', { method: 'PATCH', body: data }); },
   updatePassword(data) { return request('/users/me/password', { method: 'PATCH', body: data }); },
-  dashboard() { return request('/dashboard/summary'); },
+  dashboard() { return accountRead('/dashboard/summary'); },
   categories() { return request('/categories'); },
   products(params = {}) { const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== '')); return request(`/products${query.size ? `?${query}` : ''}`); },
   product(id) { return request(`/products/${encoded(id)}`, { quiet: true }); },
-  wallet() { return request('/wallet'); },
-  virtualAccount() { return request('/wallet/virtual-account'); },
+  wallet() { return accountRead('/wallet'); },
+  virtualAccount() { return accountRead('/wallet/virtual-account'); },
   createVirtualAccount(phoneNumber) { return request('/wallet/virtual-account', { method: 'POST', body: { phoneNumber } }); },
-  walletTransactions() { return request('/wallet/transactions'); },
-  orders() { return request('/orders'); },
+  walletTransactions() { return accountRead('/wallet/transactions'); },
+  orders() { return accountRead('/orders'); },
   order(id) { return request(`/orders/${encoded(id)}`); },
   delivery(id) { return request(`/orders/${encoded(id)}/delivery`); },
   createOrder(productId, quantity = 1, expectedUnitPriceMinor) {
@@ -279,12 +290,13 @@ export const api = {
       return result;
     });
   },
-  transactions() { return request('/transactions'); },
-  notifications() { return request('/notifications'); },
+  transactions(params={}) { return request('/transactions?'+new URLSearchParams(params),{quiet:true}); },
+  loginHistory() { return request('/auth/activity',{quiet:true}); },
+  notifications() { return accountRead('/notifications'); },
   markNotificationRead(id) { return request(`/notifications/${encoded(id)}/read`, { method: 'PATCH', body: {} }); },
   markAllNotificationsRead() { return request('/notifications/read-all', { method: 'POST', body: {} }); },
-  supportTickets() { return request('/support/tickets'); },
-  createSupportTicket(subject, body) { return request('/support/tickets', { method: 'POST', body: { subject, body } }); },
+  supportTickets() { return accountRead('/support/tickets'); },
+  createSupportTicket(subject, body, orderReference, screenshot) { return request('/support/tickets', { method:'POST', body:{subject,body,orderReference,screenshot} }); },
   providerStatus() { return request('/providers/status'); },
   supplierLogsCatalog() { return request('/providers/logs/catalog'); },
   supplierLogsOrder(id) { return request(`/providers/logs/orders/${encoded(id)}`); },
