@@ -596,21 +596,25 @@ function productCard(product) {
   const price = formatAmount(product.price);
   const stockCount = typeof product._count?.inventory === 'number' ? product._count.inventory : null;
   const available = typeof product.available === 'boolean' ? product.available : stockCount === null ? null : stockCount > 0;
-  const availabilityLabel = product.customLog ? `${stockCount || 0} units in stock · ${product.checkoutEnabled ? 'wallet checkout available' : 'checkout unavailable'}` : available === true ? 'Checking availability' : available === false ? 'Currently unavailable' : 'Availability not confirmed';
-  const availabilityClass = available === true ? 'available' : available === false ? 'unavailable' : 'pending';
-  const rating = product.rating !== undefined && product.rating !== null && product.rating !== '—'
-    ? `${icon('zap', 14)} <b>${escapeHTML(product.rating)}</b> <span>(${Number(product.reviews || 0).toLocaleString()} reviews)</span>`
-    : `<span class="muted-caption">Not rated</span>`;
-  return `<article class="product-card">
-    <a class="product-art ${product.icon === 'phone' ? 'phone-art' : ''}" data-art="${productPlatform(product)}" data-link href="/product/${encodeURIComponent(product.id || product.slug)}" aria-label="View ${escapeHTML(product.name)}">
-      <span class="product-art-icon ${product.platform ? 'social-brand-art' : ''}">${productSymbol(product, 38)}</span>
-      ${product.customLog || product.tag ? `<span class="product-tag">${product.customLog ? 'Own stock' : escapeHTML(product.tag)}</span>` : ''}
+  const url = `/product/${encodeURIComponent(product.id || product.slug)}`;
+  const name = escapeHTML(product.name);
+  const countKnown = Number.isSafeInteger(stockCount) && stockCount >= 0;
+  const unavailable = available === false || stockCount === 0;
+  const blocked = product.checkoutEnabled === false || (product.customLog && product.checkoutEnabled !== true);
+  const stock = unavailable ? 'Out of stock' : blocked ? 'Checkout unavailable'
+    : countKnown ? `In stock: ${stockCount.toLocaleString()}` : available ? 'In stock' : 'Check availability';
+  const action = !unavailable && !blocked && available === true ? 'Buy' : 'View details';
+  const label = product.platform && !/^other$/i.test(product.platform) && category === 'Logs'
+    ? product.platform : category;
+  return `<article class="product-card compact-listing">
+    <a class="listing-heading" data-link href="${url}" aria-label="View ${name}">
+      <span class="product-art ${product.icon === 'phone' ? 'phone-art' : ''}" data-art="${productPlatform(product)}" aria-hidden="true">${productSymbol(product, 24)}</span>
+      <span class="listing-copy"><span class="product-title" title="${name}">${name}</span>
+        <span class="listing-label">${escapeHTML(label)}${!product.customLog && product.tag ? ' · ' + escapeHTML(product.tag) : ''}</span>
+      </span>
     </a>
-    <div class="product-card-body"><span class="product-category">${escapeHTML(category)}</span><a data-link href="/product/${encodeURIComponent(product.id || product.slug)}" class="product-title">${escapeHTML(product.name)}</a><p>${escapeHTML(product.description || 'View the full details and service terms.')}</p>
-      <div class="product-rating">${rating}</div>
-      <div class="product-card-bottom"><strong>${price}</strong><a class="button button-small" data-link href="/product/${encodeURIComponent(product.id || product.slug)}">View details</a></div>
-      <span class="availability ${availabilityClass}"><i></i>${availabilityLabel}</span>
-    </div>
+    <div class="listing-price"><span>${stock}</span><strong>${price}</strong></div>
+    <a class="button button-small" data-link href="${url}" aria-label="${action} — ${name}">${action}</a>
   </article>`;
 }
 
