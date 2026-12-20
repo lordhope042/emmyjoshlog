@@ -1,4 +1,3 @@
-const LOGO = '/manus-storage/emmyjosh-logo-original-crop_1be053b9.png';
 let pending = 0;
 let overlay = null;
 
@@ -10,7 +9,7 @@ function ensureOverlay() {
   overlay.setAttribute('role', 'status');
   overlay.setAttribute('aria-live', 'polite');
   overlay.setAttribute('aria-label', 'Loading');
-  overlay.innerHTML = `<div class="ej-loading-card"><img src="${LOGO}" alt="" width="56" height="32"><span class="ej-loading-rings" aria-hidden="true"><i></i><i></i><i></i></span><span class="ej-loading-label">Loading verified data…</span></div>`;
+  overlay.innerHTML = '<div class="ej-loading-card"><span class="ej-inline-wait" aria-hidden="true"></span><span class="ej-loading-label sr-only">Loading…</span></div>';
   (document.body || document.documentElement).appendChild(overlay);
   return overlay;
 }
@@ -23,7 +22,7 @@ function paint(label) {
   if (labelNode && label) labelNode.textContent = label;
 }
 
-export function beginLoading(label = 'Loading verified data…') {
+export function beginLoading(label = 'Loading…') {
   pending += 1;
   paint(label);
   let ended = false;

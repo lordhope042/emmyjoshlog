@@ -703,7 +703,16 @@ function productPage(id) {
   const ownId = decodedId.startsWith('ejl_');
   const product = (state.currentProduct && String(state.currentProduct.id) === decodedId ? state.currentProduct : null)
     || catalogProducts().find((item) => String(item.id) === decodedId || item.slug === decodedId)
-    || (getApiBase() || ownId ? { id: decodedId, name: state.ownProductError && ownId ? 'Product unavailable' : 'Loading product…', category: 'Logs', description: ownId && state.ownProductError ? state.ownProductError : 'Requesting product details from the marketplace.', price: 0 } : state.productCache[0] || sampleProducts[0]);
+    || (!getApiBase() && !ownId ? state.productCache[0] || sampleProducts[0] : null);
+  if (!product) {
+    const key = `${ownId ? 'own-product' : 'product'}:${id}`;
+    const failed = state.loaded[key] === 'failed';
+    return accountShell('marketplace', `<section class="panel ej-product-state">
+      ${failed ? `<p role="alert">This product is unavailable right now.</p>
+        <a data-link class="text-link" href="/marketplace">Back to marketplace</a>`
+        : '<div class="ej-inline-wait" role="status">Loading product…</div>'}
+    </section>`);
+  }
   const category = product.category || product.categoryName || (product.categorySlug === 'virtual-numbers' ? 'Virtual Numbers' : 'Logs');
   const rating = product.rating && product.rating !== '—'
     ? `${icon('zap', 17)} <b>${escapeHTML(product.rating)}</b><span>${Number(product.reviews || 0).toLocaleString()} ${getApiBase() ? 'reviews' : 'example reviews'}</span>`
@@ -721,9 +730,9 @@ function productPage(id) {
     : `<div class="detail-quantity"><span>Quantity</span><button class="quantity-button" data-action="quantity-minus" aria-label="Decrease quantity">−</button><input id="quantity" value="${product.minQty || 1}" type="number" min="${product.minQty || 1}" max="${product.maxQty || 10}" aria-label="Quantity"><button class="quantity-button" data-action="quantity-plus" aria-label="Increase quantity">+</button></div><div class="detail-actions"><button class="button" data-action="purchase" data-product="${escapeHTML(product.id)}" ${purchaseDisabled}>${icon('bag', 18)} ${ownId && product.checkoutEnabled !== true ? 'Checkout unavailable' : 'Continue to purchase'}</button>`;
   const checkoutNote = !state.user?.id || product.customLog ? '' : 'A purchase is only recorded after we confirm the price, availability and wallet balance.';
   const serviceTerms = product.customLog ? (product.terms || 'Ask the administrator for product-specific terms before purchasing.') : 'Confirm eligibility, delivery timing, and applicable refund or cancellation rules before use. Preview content is illustrative and does not confirm availability.';
-  return accountShell('marketplace', `${pageHeading('MARKETPLACE / PRODUCT', 'Product details', 'Review the product information and terms before continuing.')}
+  return accountShell('marketplace', `<div class="ej-product-view">${pageHeading('MARKETPLACE / PRODUCT', 'Product details', 'Review the product information and terms before continuing.')}
     <div class="product-detail-grid"><article class="product-detail-art ${product.icon === 'phone' ? 'phone-art' : ''}"><span>${detailArtwork}</span><small>${escapeHTML(category)}</small></article><section class="product-detail-copy"><div class="breadcrumb"><a data-link href="/marketplace">Marketplace</a><span>/</span><span>${escapeHTML(category)}</span></div><span class="product-category">${escapeHTML(category)}</span><h2>${escapeHTML(product.name)}</h2>${rating ? `<div class="detail-rating">${rating}</div>` : ''}<div class="detail-price">${formatAmount(product.price)} ${examplePrice}${priceNote ? `<span>${priceNote}</span>` : ''}</div><p class="detail-description">${escapeHTML(product.description || 'Review service terms before continuing.')}</p><div class="detail-benefits"><span>${icon('check', 17)} ${escapeHTML(availability)}</span><span>${icon('check', 17)} Clear delivery information</span></div>${actions}<a data-link class="button button-outline" href="/marketplace">Back to marketplace</a></div>${checkoutNote ? `<p class="safe-note">${icon('shield', 16)} ${escapeHTML(checkoutNote)}</p>` : ''}</section></div>
-    <section class="panel info-panel"><div><span class="eyebrow">SERVICE INFORMATION</span><h2>Before you continue</h2><p>${escapeHTML(serviceTerms)}</p></div><a data-link class="text-link" href="/support">Ask support ${icon('arrow', 15)}</a></section>`);
+    <section class="panel info-panel"><div><span class="eyebrow">SERVICE INFORMATION</span><h2>Before you continue</h2><p>${escapeHTML(serviceTerms)}</p></div><a data-link class="text-link" href="/support">Ask support ${icon('arrow', 15)}</a></section></div>`);
 }
 
 const AUTH_CSS = `
@@ -1258,6 +1267,11 @@ function adminDataPanel(section) {
 
 function render() {
   const route = window.location.pathname.replace(/\/$/, '') || '/';
+  if (!route.startsWith('/product/')) {
+    for (const key of Object.keys(state.loaded)) {
+      if (state.loaded[key] === 'failed' && /^(own-)?product:/.test(key)) delete state.loaded[key];
+    }
+  }
   if (!route.startsWith('/numbers/orders/')) {
     state.numberRequest = null;
     state.numberUpdatesPaused = false;
@@ -1281,6 +1295,10 @@ function render() {
     return;
   }
   app.__adminToolsMount = null;
+  if (route === '/numbers' && getApiBase() && state.user && !state.loaded.numbers && !state.numberLoading) {
+    void loadNumbersCatalog();
+    return;
+  }
   if (route === '/') app.innerHTML = landingPage();
   else if (route === '/login') app.innerHTML = authPage('login');
   else if (route === '/register') app.innerHTML = authPage('register');
@@ -1319,10 +1337,6 @@ function render() {
   if (route === '/wallet' && getApiBase() && state.user && !state.loaded.wallet) {
     state.loaded.wallet = true;
     void loadWalletAccount();
-  }
-  if (route === '/numbers' && getApiBase() && state.user && !state.loaded.numbers) {
-    state.loaded.numbers = true;
-    void loadNumbersCatalog();
   }
   const numberId = numberOrderRouteId();
   if (numberId && getApiBase() && state.user && state.numberRequest?.id !== numberId &&
@@ -1389,6 +1403,8 @@ async function loadSupplierQuotes() {
 }
 
 function clearPrivateCaches() {
+  numbersRequestSeq += 1;
+  state.numberLoading = false;
   state.numberRequest = null; state.numberUpdatesPaused = false; state.numberOrderLoading = false;
   state.accountChecked = false; state.walletStatus = ''; state.walletBusy = false;
   stopSessionMonitor();
@@ -1432,7 +1448,6 @@ function recoverStuckLoading() {
   let changed = false;
   if (state.productsLoading) { state.productsLoading = false; state.productQueryKey = ''; changed = true; }
   if (state.supplierLoading) { state.supplierLoading = false; state.supplierLoaded = false; changed = true; }
-  if (state.numberLoading) { state.numberLoading = false; state.loaded.numbers = false; changed = true; }
   if (state.numberOrderLoading) { state.numberRequest = null; state.numberOrderLoading = false; state.numberOrder = null; changed = true; }
   const dataKey = ACCOUNT_DATA_KEYS[route];
   if (dataKey && state.user && state.loaded[route] && state[dataKey] === null) { state.loaded[route] = false; changed = true; }
@@ -1479,11 +1494,13 @@ async function loadOwnProduct(id) {
   state.loaded[key] = true;
   try {
     const result = await readOwnCatalog(`/${encodeURIComponent(decodeURIComponent(id))}`);
+    if (!result.product?.id) throw new Error('Product unavailable');
     state.currentProduct = result.product;
     state.ownProducts = [result.product, ...state.ownProducts.filter((product) => product.id !== result.product.id)];
     state.ownProductError = '';
   } catch {
     state.currentProduct = null;
+    state.loaded[key] = 'failed';
     state.ownProductError = 'This listing is not active or could not be loaded.';
   }
   if (window.location.pathname.startsWith('/product/ejl_')) render();
@@ -1524,11 +1541,13 @@ async function loadProducts(q = '', category = '', sort = 'popular') {
 
 async function loadProduct(id) {
   const key = `product:${id}`;
-  if (state.loaded[key]) return;
-  state.loaded[key] = true;
+  if (state.loaded[key] === 'pending' || state.loaded[key] === 'failed') return;
+  if (state.loaded[key] && catalogProducts().some(p => String(p.id) === decodeURIComponent(id))) return;
+  state.loaded[key] = 'pending';
   try {
     const result = await api.product(decodeURIComponent(id));
     const item = result.product || result;
+    if (!item?.id) throw new Error('Product unavailable');
     const inventoryCount = typeof item._count?.inventory === 'number' ? item._count.inventory : null;
     state.currentProduct = {
       ...item,
@@ -1539,10 +1558,12 @@ async function loadProduct(id) {
       rating: item.rating ?? null, reviews: item.reviews ?? null,
       icon: (item.category?.slug || item.categorySlug) === 'virtual-numbers' ? 'phone' : 'file',
     };
+    state.loaded[key] = true;
     state.productCache = [state.currentProduct, ...state.productCache.filter((product) => String(product.id) !== String(item.id))];
     state.apiConnected = true;
   } catch (error) {
     state.apiMessage = error.message;
+    state.loaded[key] = 'failed';
     state.currentProduct = null;
   }
   if (window.location.pathname.startsWith('/product/')) render();
@@ -1632,6 +1653,7 @@ async function loadWalletAccount() {
 async function loadNumbersCatalog() {
   if (!state.user) return;
   // Each request gets a number; a slower, older response can never overwrite a newer selection.
+  state.loaded.numbers = true;
   const requestId = ++numbersRequestSeq;
   state.numberLoading = true; state.numberError = ''; render();
   try {
@@ -1837,7 +1859,7 @@ function bindEvents() {
       if (kind === 'number-search') {
         state.numberFilters = { provider: values.provider || '1', country: values.country || '', service: values.service || '', operator: values.operator || '' };
         state.loaded.numbers = false; state.numberCatalog = null; state.numberError = '';
-        render(); void loadNumbersCatalog(); return;
+        void loadNumbersCatalog(); return;
       }
       if (kind === 'virtual-account') {
         if (!getApiBase()) throw new ApiError('Deposit accounts are temporarily unavailable.', 0, 'NOT_CONFIGURED');
@@ -2042,7 +2064,7 @@ function bindEvents() {
       return;
     }
     if (action === 'number-refresh' || action === 'numbers-retry') {
-      if (action === 'numbers-retry') { state.loaded.numbers = false; void loadNumbersCatalog(); }
+      if (action === 'numbers-retry' && !state.numberLoading) void loadNumbersCatalog();
       else {
         const id = numberOrderRouteId();
         if (id) { if (state.numberOrder) void refreshNumberOrder(id); else void loadNumberOrder(id); }

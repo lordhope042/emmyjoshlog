@@ -111,7 +111,7 @@ async function rawRequest(path, options = {}) {
   const headers = new Headers(options.headers || {});
   if (options.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   // Quiet reads have local feedback and must not touch the global loading counter.
-  const end = quiet ? null : beginLoading(loadingLabel || 'Loading verified data…');
+  const end = quiet ? null : beginLoading(loadingLabel);
   const generation = authGeneration;
   const controller = new AbortController();
   activeRequests.add(controller);
@@ -260,7 +260,7 @@ export const api = {
   dashboard() { return request('/dashboard/summary'); },
   categories() { return request('/categories'); },
   products(params = {}) { const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== '')); return request(`/products${query.size ? `?${query}` : ''}`); },
-  product(id) { return request(`/products/${encoded(id)}`); },
+  product(id) { return request(`/products/${encoded(id)}`, { quiet: true }); },
   wallet() { return request('/wallet'); },
   virtualAccount() { return request('/wallet/virtual-account'); },
   createVirtualAccount(phoneNumber) { return request('/wallet/virtual-account', { method: 'POST', body: { phoneNumber } }); },
@@ -297,7 +297,7 @@ export const api = {
       return result;
     });
   },
-  numberCatalog(params = {}) { const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== '')); return request(`/providers/numbers/catalog${query.size ? `?${query}` : ''}`); },
+  numberCatalog(params = {}) { const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined && value !== '')); return request(`/providers/numbers/catalog${query.size ? `?${query}` : ''}`, { quiet: true }); },
   createNumberOrder(quoteId) {
     const logical = `number:${quoteId}`; const key = stableIdempotencyKey(logical);
     return request('/providers/numbers/orders', { method: 'POST', headers: { 'Idempotency-Key': key }, body: { quoteId } }).then(result => {

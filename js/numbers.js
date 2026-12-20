@@ -53,24 +53,28 @@ export function renderNumbersPage({ state, pageHeading, accountShell, icon }) {
   // Country and service are picked from a modal list. The rows are still radio inputs with
   // data-number-filter, so the existing change handler keeps working unchanged.
   const row = (field, value, label, checked) => `<label class="pick-row" data-chip-label="${esc(String(label).toLowerCase())}"><input type="radio" name="${field}" value="${esc(value)}" data-number-filter="${field}" ${checked ? 'checked' : ''}><span class="pick-row-label">${esc(label)}</span><span class="pick-row-check" aria-hidden="true"></span></label>`;
-  const countryRows = countries.map((item) => { const value = String(item.code || item.id || item); return row('country', value, item.name || item.label || item.code || item, String(filters.country) === value); }).join('');
-  const serviceRows = services.map((item) => { const value = String(item.id || item.code || item); return row('service', value, item.name || item.label || item.code || item, String(filters.service) === value); }).join('');
+  const countryRows = state.numberLoading ? '' : countries.map((item) => { const value = String(item.code || item.id || item); return row('country', value, item.name || item.label || item.code || item, String(filters.country) === value); }).join('');
+  const serviceRows = state.numberLoading ? '' : services.map((item) => { const value = String(item.id || item.code || item); return row('service', value, item.name || item.label || item.code || item, String(filters.service) === value); }).join('');
   const countryName = (countries.find((item) => String(item.code || item.id || item) === String(filters.country)) || {}).name || '';
   const serviceName = (services.find((item) => String(item.id || item.code || item) === String(filters.service)) || {}).name || '';
-  const loadingCatalog = state.numberLoading && !countries.length;
+  const loadingCatalog = state.numberLoading;
 
   const trigger = (kind, label, selectedName, disabled, hint) => `<button type="button" class="picker-trigger ${selectedName ? 'has-value' : ''}" data-open-picker="${kind}" aria-haspopup="dialog" ${disabled ? 'disabled' : ''}><span class="picker-trigger-text"><small>${esc(label)}</small><b>${esc(selectedName || hint)}</b></span><span class="picker-trigger-chevron" aria-hidden="true">${icon('arrow', 14)}</span></button>`;
   const modal = (kind, title, rowsHtml, emptyText, placeholder, count) => `<dialog class="picker-modal" id="picker-${kind}" aria-label="${esc(title)}"><div class="picker-modal-card"><header class="picker-modal-head"><div><h3>${esc(title)}</h3><small>${count} available</small></div><button type="button" class="picker-modal-close" data-close-picker aria-label="Close">&times;</button></header><input class="chip-search" type="search" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" data-chip-search="${kind}"><div class="picker-list" role="radiogroup" aria-label="${esc(title)}" data-chip-group="${kind}">${rowsHtml}<span class="chip-empty" hidden>${esc(emptyText)}</span></div></div></dialog>`;
 
-  const countryBody = loadingCatalog
-    ? trigger('country', 'Country', '', true, 'Loading countries…')
+  const countryBody = state.numberError && !countries.length
+    ? trigger('country', 'Country', '', true, 'Countries unavailable')
+    : loadingCatalog
+    ? trigger('country', 'Country', countryName, true, 'Please wait…')
     : countries.length
       ? trigger('country', 'Country', countryName, Boolean(state.numberLoading), 'Select a country') + modal('country', 'Select a country', countryRows, 'No country matches your search.', 'Search countries', countries.length)
       : '<p class="chip-empty">No countries returned for this option. Choose another option.</p>';
-  const serviceBody = !filters.country
+  const serviceBody = state.numberError && !services.length
+    ? trigger('service', 'Service', '', true, 'Services unavailable')
+    : !filters.country
     ? trigger('service', 'Service', '', true, 'Choose a country first')
-    : state.numberLoading && !services.length
-      ? trigger('service', 'Service', '', true, 'Loading services…')
+    : state.numberLoading
+      ? trigger('service', 'Service', serviceName, true, 'Please wait…')
       : services.length
         ? trigger('service', 'Service', serviceName, Boolean(state.numberLoading), 'Select a service') + modal('service', 'Select a service', serviceRows, 'No service matches your search.', 'Search services', services.length)
         : '<p class="chip-empty">No services returned for this country.</p>';
@@ -89,7 +93,7 @@ export function renderNumbersPage({ state, pageHeading, accountShell, icon }) {
       ? `<div class="empty-state"><span>${icon('phone', 24)}</span><b>Choose a service</b><p>Select a service above to see current prices for ${esc(countryName || 'this country')}.</p></div>`
       : `<div class="empty-state"><span>${icon('phone', 24)}</span><b>No quotes in stock</b><p>No numbers are available for this country and service right now. Try another service or country.</p></div>`;
   const catalog = state.numberLoading
-    ? Array.from({ length: 3 }, () => '<div class="skeleton-card" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>').join('')
+    ? `<div class="ej-inline-wait" role="status">${!filters.country ? 'Loading countries…' : !filters.service ? 'Loading services…' : 'Checking prices…'}</div>`
     : state.numberError
       ? ''
       : quotes.length
