@@ -51,14 +51,16 @@ function friendlyApiMessage(status, code, serverMessage, path, payload) {
   if (status === 401) return 'Your session has ended. Please sign in again.';
   if (status === 403) return 'You do not have permission to do that.';
   if (status === 429) return 'There have been too many attempts. Please wait a little and try again.';
+  // Never render raw integration diagnostics as customer feedback.
+  const technical = /\b(?:api|providers?|suppliers?|pocketfi|donmarketplace|webhook|authorization|bearer|endpoint|P\d{4}|REQUEST_FAILED|INTERNAL_SERVER_ERROR|HTTP_ERROR)\b|https?:\/\/|\/api\/|[a-z]+_[a-z]+_/i;
   if ([400, 422].includes(status)) {
     const details = Array.isArray(payload?.details) ? payload.details : [];
     const messages = details.map((item) => item?.message).filter((message) => typeof message === 'string' && message.trim());
-    if (messages.length === 1 && !/\b(?:P\d{4}|REQUEST_FAILED|INTERNAL_SERVER_ERROR)\b/i.test(messages[0])) return messages[0];
+    if (messages.length === 1 && !technical.test(messages[0])) return messages[0];
     return 'Please check the information you entered and try again.';
   }
   if (status >= 500) return 'Something went wrong on our side. Please try again shortly.';
-  if (serverMessage && !/\b(?:P\d{4}|REQUEST_FAILED|INTERNAL_SERVER_ERROR|HTTP_ERROR)\b/i.test(serverMessage)) return serverMessage;
+  if (serverMessage && !technical.test(serverMessage)) return serverMessage;
   return 'We could not complete that request. Please try again.';
 }
 
@@ -104,7 +106,7 @@ export function clearIdempotencyKeys() { logicalIdempotency.clear(); }
 
 async function rawRequest(path, options = {}) {
   const base = options.baseOverride || getApiBase();
-  if (!base) throw new ApiError('Server address is not set.', 0, 'NOT_CONFIGURED');
+  if (!base) throw new ApiError('This service is temporarily unavailable.', 0, 'NOT_CONFIGURED');
   const headers = new Headers(options.headers || {});
   if (options.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const end = beginLoading(options.loadingLabel || 'Loading verified data…');
@@ -124,7 +126,7 @@ async function rawRequest(path, options = {}) {
       });
     } catch {
       if (generation !== authGeneration) throw new ApiError('The account session changed.', 0, 'SESSION_CHANGED');
-      throw new ApiError('The server did not confirm this request. For a purchase, check Orders or retry the same request—not a new purchase.', 0, 'NETWORK_ERROR');
+      throw new ApiError('We couldn’t confirm this request. If you made a purchase, check Orders before trying again.', 0, 'NETWORK_ERROR');
     }
     let payload;
     try { payload = await response.json(); }
@@ -156,7 +158,7 @@ async function csrfToken() {
     pending = rawRequest('/auth/csrf', { loadingLabel: 'Preparing secure request…' })
       .then((result) => {
         const token = result.csrfToken || result.data?.csrfToken;
-        if (!token) throw new ApiError('The server did not provide a security token.', 0, 'CSRF_UNAVAILABLE');
+        if (!token) throw new ApiError('We couldn’t verify your session. Refresh the page and try again.', 0, 'CSRF_UNAVAILABLE');
         csrfState.token = String(token);
         return csrfState.token;
       })

@@ -239,3 +239,29 @@
   .ej-receipt { padding:var(--space-3); }
   .ej-receipt-foot .link-button { margin-left:auto; }
 }
+
+/* Profile sections switch in place without jumping to a page anchor. */
+.ej-settings { max-width:880px; margin-inline:auto; min-width:0; }
+.ej-settings-tabs {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
+  padding:5px; background:var(--white); border:1px solid var(--border);
+  border-radius:var(--radius-lg); margin-bottom:var(--space-4);
+  position:sticky; top:70px; z-index:10; box-shadow:var(--elev-1);
+}
+.ej-settings-tabs button {
+  display:flex; align-items:center; justify-content:center; gap:8px; min-width:0;
+  min-height:48px; padding:8px 4px; cursor:pointer; color:var(--brown-2);
+  font-size:var(--text-sm); font-weight:700; line-height:1.3; overflow-wrap:anywhere;
+  border:0; border-radius:var(--radius-md); background:transparent;
+  transition:background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.ej-settings-tabs button:hover { background:var(--orange-soft); }
+.ej-settings-tabs [aria-selected="true"],.ej-settings-tabs [aria-selected="true"]:hover { color:white; background:var(--brown); }
+.ej-settings .settings-panel[hidden] { display:none; }
+.ej-settings .settings-panel > p { font-size:13px; }
+.ej-settings .settings-panel input { scroll-margin-top:160px; }
+@media(max-width:600px) {
+  .ej-settings-tabs button { flex-direction:column; gap:4px; font-size:clamp(11px,3vw,13px); }
+  .ej-settings .form-two-col { grid-template-columns:minmax(0,1fr); }
+  .ej-settings .form-end button { width:100%; min-height:46px; }
+}

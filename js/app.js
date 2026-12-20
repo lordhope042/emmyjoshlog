@@ -1,7 +1,7 @@
 import { balanceCard, accountTabs, bindPasswords, hasBalance } from './account-ui.js';
 import './theme.js';
 import './motion.js';
-import { api, ApiError, getApiBase, setApiBase } from './api.js';
+import { api, ApiError, getApiBase } from './api.js';
 import { mountAdminTools } from './admin-tools.js';
 import { beginLoading } from './loading.js';
 import { renderNumbersPage, renderNumberOrderPage } from './numbers.js';
@@ -151,9 +151,9 @@ function previewNotice() {
   }
   if (state.apiConnected) return '';
   if (getApiBase()) {
-    return `<div class="preview-notice">${icon('help', 17)} <span><strong>We cannot connect right now.</strong> Account information is temporarily unavailable. Please try again later.</span><a data-link href="/profile#api-settings">Connection settings</a></div>`;
+    return `<div class="preview-notice">${icon('help', 17)} <span><strong>We cannot connect right now.</strong> Account information is temporarily unavailable. Please try again later.</span></div>`;
   }
-  return `<div class="preview-notice">${icon('eye', 17)} <span><strong>Customer preview.</strong> Sample balances and activity are examples. Saved own-stock products may be real listings; checkout requires a verified customer session and server confirmation.</span><a data-link href="/profile#api-settings">API status</a></div>`;
+  return `<div class="preview-notice">${icon('eye', 17)} <span><strong>Preview mode.</strong> Balances and activity are examples. Orders are unavailable in preview mode.</span></div>`;
 }
 
 function formatAmount(value) {
@@ -164,13 +164,13 @@ function formatAmount(value) {
 function supportTicketHistoryPanel() {
   let content;
   if (!getApiBase()) {
-    content = `<div class="empty-state"><span>${icon('eye', 23)}</span><b>Preview only</b><p>Ticket history appears here after connecting an API and signing in.</p></div>`;
+    content = `<div class="empty-state"><span>${icon('eye', 23)}</span><b>Preview only</b><p>Ticket history appears here after you sign in.</p></div>`;
   } else if (!state.user) {
     content = `<div class="empty-state"><span>${icon('user', 23)}</span><b>Sign in to view ticket history</b><p>Customer support records are only loaded for a verified session.</p><a data-link class="button button-small" href="/login">Sign in</a></div>`;
   } else if (state.supportTickets === null) {
-    content = `<div class="empty-state"><span>${icon('clock', 23)}</span><b>Loading requests…</b><p>Retrieving your support history from the API.</p></div>`;
+    content = `<div class="empty-state"><span>${icon('clock', 23)}</span><b>Loading requests…</b><p>Retrieving your support history.</p></div>`;
   } else if (!state.supportTickets.length) {
-    content = `<div class="empty-state"><span>${icon('help', 23)}</span><b>No support requests yet</b><p>Your API-confirmed support requests will appear here.</p></div>`;
+    content = `<div class="empty-state"><span>${icon('help', 23)}</span><b>No support requests yet</b><p>Your support requests will appear here.</p></div>`;
   } else {
     content = `<div class="notification-list">${state.supportTickets.map((ticket) => `<article class="notification-item"><span class="notification-icon brown">${icon('help', 19)}</span><div class="notification-copy"><b>${escapeHTML(ticket.subject || ticket.title || 'Support request')}</b><p>Status: ${escapeHTML(ticket.status || '—')}</p><small>${escapeHTML(apiDate(ticket.createdAt || ticket.updatedAt))}</small></div></article>`).join('')}</div>`;
   }
@@ -553,12 +553,12 @@ function landingPage() {
         </a>
         <a class="lp-card lp-c5 lp-rv" style="--d:120ms" data-link href="/marketplace?category=virtual-numbers">
           <h3>Get verification codes on virtual numbers</h3>
-          <p>Compare live quotes from two providers, pick a country and service, and receive the SMS in your order.</p>
+          <p>Choose a country and service, compare prices and check your order for messages.</p>
           <div class="lp-card-vis"><div class="lp-mini" aria-hidden="true"><div class="lp-mini-top"><b>Virtual number</b><span class="lp-tg"><span class="lp-s-wait">Waiting for SMS…</span><span class="lp-s-got">SMS received</span></span></div><p class="lp-mini-num">+1 (•••) •••-4821</p><div class="lp-mini-sms"><small>Your verification code is</small><strong>482 913</strong></div></div></div>
         </a>
         <a class="lp-card lp-c5 lp-rv" data-link href="${state.user ? '/wallet' : '/register'}">
           <h3>Fund with a bank transfer</h3>
-          <p>Request a dedicated account. Your wallet is credited after the payment provider verifies the transfer.</p>
+          <p>Request a dedicated account. Your wallet is credited after your transfer is confirmed.</p>
           <div class="lp-card-vis"><div class="lp-mini" aria-hidden="true"><small style="color:var(--muted)">Wallet balance</small><strong class="lp-big" data-count="48250" data-decimals="2" data-prefix="₦">₦48,250.00</strong><div class="lp-bars">${bars(heights.slice(6))}</div><span class="lp-ok">${icon('check', 14)} Bank transfer verified</span></div></div>
         </a>
         <a class="lp-card lp-c7 lp-rv" style="--d:120ms" data-link href="${state.user ? '/orders' : '/register'}">
@@ -588,7 +588,7 @@ function productCard(product) {
   const price = formatAmount(product.price);
   const stockCount = typeof product._count?.inventory === 'number' ? product._count.inventory : null;
   const available = typeof product.available === 'boolean' ? product.available : stockCount === null ? null : stockCount > 0;
-  const availabilityLabel = product.customLog ? `${stockCount || 0} own-stock units · ${product.checkoutEnabled ? 'wallet checkout available' : 'checkout unavailable'}` : available === true ? 'Availability subject to API confirmation' : available === false ? 'Currently unavailable' : 'Availability not confirmed';
+  const availabilityLabel = product.customLog ? `${stockCount || 0} units in stock · ${product.checkoutEnabled ? 'wallet checkout available' : 'checkout unavailable'}` : available === true ? 'Checking availability' : available === false ? 'Currently unavailable' : 'Availability not confirmed';
   const availabilityClass = available === true ? 'available' : available === false ? 'unavailable' : 'pending';
   const rating = product.rating !== undefined && product.rating !== null && product.rating !== '—'
     ? `${icon('zap', 14)} <b>${escapeHTML(product.rating)}</b> <span>(${Number(product.reviews || 0).toLocaleString()} reviews)</span>`
@@ -651,7 +651,7 @@ function dashboardPage() {
     <section class="ej-recent"><article class="panel"><div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Recent orders</h2></div><a class="text-link" data-link href="/orders">View all ${icon('arrow', 14)}</a></div>${orderRows(state.dashboard ? mapOrders(state.dashboard.recentOrders || []) : (getApiBase() ? [] : sampleOrders.slice(0, 2)))}</article></section>
     <section class="metrics-grid ej-stats" aria-label="Account overview">
       ${metricCard('bag', 'Total orders', state.dashboard?.totalOrders ?? (getApiBase() ? '—' : '2'), state.dashboard ? 'From your account' : (getApiBase() ? 'Awaiting update' : 'Example activity'), 'orange')}
-      ${metricCard('phone', 'Active numbers', state.dashboard?.activeNumbers ?? (getApiBase() ? '—' : '1'), state.dashboard ? 'From your number-provider orders' : 'Awaiting update', 'green')}
+      ${metricCard('phone', 'Active numbers', state.dashboard?.activeNumbers ?? (getApiBase() ? '—' : '1'), state.dashboard ? 'From your number orders' : 'Awaiting update', 'green')}
       ${metricCard('bell', 'Unread notices', state.dashboard?.unreadNotifications ?? (getApiBase() ? '—' : '2'), state.dashboard ? 'From notifications' : (getApiBase() ? 'Awaiting update' : 'Example activity'), 'yellow')}
     </section>`);
 
@@ -679,7 +679,7 @@ function marketplacePage() {
   return accountShell('marketplace', `${pageHeading('DISCOVER', 'Our Marketplace', 'The best services, with clear descriptions and availability details.')}
     <div class="market-toolbar"><form class="search-form" data-form="market-search">${icon('search', 18)}<input name="q" type="search" value="${escapeHTML(query)}" placeholder="Search products…"><button class="button button-small" type="submit">Search</button></form><label class="sort-control"><span>Sort by:</span><select data-change="sort"><option value="popular" ${sort === 'popular' ? 'selected' : ''}>Popular</option><option value="price_asc" ${sort === 'price_asc' ? 'selected' : ''}>Price: low to high</option><option value="price_desc" ${sort === 'price_desc' ? 'selected' : ''}>Price: high to low</option><option value="newest">Newest</option></select></label></div>
     <div class="market-layout"><aside class="category-filter"><span class="filter-title">CATEGORIES</span>${categories.map(([key, label]) => `<a data-link class="category-filter-link ${category === key ? 'active' : ''}" href="/marketplace${key === 'all' ? '' : `?category=${key}`}"><span class="category-mini-icon">${icon(key === 'virtual-numbers' ? 'phone' : key === 'logs' ? 'file' : 'grid', 16)}</span>${label}<span class="filter-arrow">›</span></a>`).join('')}${category !== 'virtual-numbers' ? platformFilter : ''}</aside>
-      <section class="market-results">${state.ownProductError ? `<div class="own-catalog-note">${escapeHTML(state.ownProductError)} <button class="link-button" data-action="retry-own-catalog">Retry own-stock catalog</button></div>` : ''}${catalogError}<div class="results-heading"><b>${state.productError ? 'Catalog unavailable' : state.productsLoading ? 'Loading services…' : `${list.length} services`}</b><span>Service availability is confirmed when you place an order.</span></div><div class="product-grid market-products">${catalogContent}</div>${SUPPLIER_LOGS_ENABLED && category !== 'virtual-numbers' ? renderSupplierLogs({ signedIn: Boolean(state.user), loading: state.supplierLoading, error: state.supplierError, quotes: state.supplierQuotes, status: state.supplierStatus }) : ''}</section></div>`);
+      <section class="market-results">${state.ownProductError ? `<div class="own-catalog-note">${escapeHTML(state.ownProductError)} <button class="link-button" data-action="retry-own-catalog">Reload catalogue</button></div>` : ''}${catalogError}<div class="results-heading"><b>${state.productError ? 'Catalog unavailable' : state.productsLoading ? 'Loading services…' : `${list.length} services`}</b><span>Service availability is confirmed when you place an order.</span></div><div class="product-grid market-products">${catalogContent}</div>${SUPPLIER_LOGS_ENABLED && category !== 'virtual-numbers' ? renderSupplierLogs({ signedIn: Boolean(state.user), loading: state.supplierLoading, error: state.supplierError, quotes: state.supplierQuotes, status: state.supplierStatus }) : ''}</section></div>`);
 }
 
 function productPage(id) {
@@ -687,20 +687,20 @@ function productPage(id) {
   const ownId = decodedId.startsWith('ejl_');
   const product = (state.currentProduct && String(state.currentProduct.id) === decodedId ? state.currentProduct : null)
     || catalogProducts().find((item) => String(item.id) === decodedId || item.slug === decodedId)
-    || (getApiBase() || ownId ? { id: decodedId, name: state.ownProductError && ownId ? 'Product unavailable' : 'Loading product…', category: 'Logs', description: ownId && state.ownProductError ? state.ownProductError : 'Requesting product details from the marketplace API.', price: 0 } : state.productCache[0] || sampleProducts[0]);
+    || (getApiBase() || ownId ? { id: decodedId, name: state.ownProductError && ownId ? 'Product unavailable' : 'Loading product…', category: 'Logs', description: ownId && state.ownProductError ? state.ownProductError : 'Requesting product details from the marketplace.', price: 0 } : state.productCache[0] || sampleProducts[0]);
   const category = product.category || product.categoryName || (product.categorySlug === 'virtual-numbers' ? 'Virtual Numbers' : 'Logs');
   const rating = product.rating && product.rating !== '—'
     ? `${icon('zap', 17)} <b>${escapeHTML(product.rating)}</b><span>${Number(product.reviews || 0).toLocaleString()} ${getApiBase() ? 'reviews' : 'example reviews'}</span>`
     : '';
-  const availability = product.available === true ? 'Availability returned by API'
+  const availability = product.available === true ? 'Available'
     : product.available === false ? 'Currently unavailable'
-    : getApiBase() ? 'Availability not confirmed by API' : 'Example availability only';
-  const priceNote = product.customLog ? '' : getApiBase() ? 'API-listed price · server rechecks at checkout' : 'Preview price';
+    : getApiBase() ? 'Availability unconfirmed' : 'Example availability only';
+  const priceNote = product.customLog ? '' : getApiBase() ? 'Price confirmed at checkout' : 'Preview price';
   const examplePrice = getApiBase() || product.customLog ? '' : '<del>Example</del>';
   const purchaseDisabled = (ownId && product.checkoutEnabled !== true) || product.available === false || product.name === 'Loading product…' ? 'disabled aria-disabled="true"' : '';
   const detailArtwork = productSymbol(product, 74);
-  const checkoutNote = product.customLog ? '' : 'A purchase is only recorded after the server confirms price, availability, and wallet status.';
-  const serviceTerms = product.customLog ? (product.terms || 'Ask the administrator for product-specific terms before purchasing.') : 'Confirm eligibility, delivery timing, and applicable refund or cancellation rules with the service provider. Preview content is illustrative and does not confirm availability.';
+  const checkoutNote = product.customLog ? '' : 'A purchase is only recorded after we confirm the price, availability and wallet balance.';
+  const serviceTerms = product.customLog ? (product.terms || 'Ask the administrator for product-specific terms before purchasing.') : 'Confirm eligibility, delivery timing, and applicable refund or cancellation rules before use. Preview content is illustrative and does not confirm availability.';
   return accountShell('marketplace', `${pageHeading('MARKETPLACE / PRODUCT', 'Product details', 'Review the product information and terms before continuing.')}
     <div class="product-detail-grid"><article class="product-detail-art ${product.icon === 'phone' ? 'phone-art' : ''}"><span>${detailArtwork}</span><small>${escapeHTML(category)}</small></article><section class="product-detail-copy"><div class="breadcrumb"><a data-link href="/marketplace">Marketplace</a><span>/</span><span>${escapeHTML(category)}</span></div><span class="product-category">${escapeHTML(category)}</span><h2>${escapeHTML(product.name)}</h2>${rating ? `<div class="detail-rating">${rating}</div>` : ''}<div class="detail-price">${formatAmount(product.price)} ${examplePrice}${priceNote ? `<span>${priceNote}</span>` : ''}</div><p class="detail-description">${escapeHTML(product.description || 'Review service terms before continuing.')}</p><div class="detail-benefits"><span>${icon('check', 17)} ${escapeHTML(availability)}</span><span>${icon('check', 17)} Clear delivery information</span></div><div class="detail-quantity"><span>Quantity</span><button class="quantity-button" data-action="quantity-minus" aria-label="Decrease quantity">−</button><input id="quantity" value="${product.minQty || 1}" type="number" min="${product.minQty || 1}" max="${product.maxQty || 10}" aria-label="Quantity"><button class="quantity-button" data-action="quantity-plus" aria-label="Increase quantity">+</button></div><div class="detail-actions"><button class="button" data-action="purchase" data-product="${escapeHTML(product.id)}" ${purchaseDisabled}>${icon('bag', 18)} ${ownId && product.checkoutEnabled !== true ? 'Checkout unavailable' : 'Continue to purchase'}</button><a data-link class="button button-outline" href="/marketplace">Back to marketplace</a></div>${checkoutNote ? `<p class="safe-note">${icon('shield', 16)} ${escapeHTML(checkoutNote)}</p>` : ''}</section></div>
     <section class="panel info-panel"><div><span class="eyebrow">SERVICE INFORMATION</span><h2>Before you continue</h2><p>${escapeHTML(serviceTerms)}</p></div><a data-link class="text-link" href="/support">Ask support ${icon('arrow', 15)}</a></section>`);
@@ -876,15 +876,12 @@ function authPage(kind) {
   </div><div class="toast-slot" aria-live="polite"></div>`;
 }
 
-
-
-
 function walletPage() {
   const balance = getApiBase() ? state.wallet?.balance : 12500;
   const balanceCaption = !getApiBase() ? 'Preview balance' : !state.loaded.wallet ? 'Checking balance…' : state.walletStatus || 'Checking balance…';
   const transactions = state.transactions !== null ? mapTransactions(state.transactions).slice(0, 3) : (getApiBase() ? [] : sampleTransactions.slice(0, 3));
   return accountShell('wallet', `${pageHeading('YOUR MONEY', 'Wallet', 'Manage bank transfers and review recent activity.')}
-    <section class="wallet-layout">${balanceCard(balance, formatAmount, state.balanceHidden, balanceCaption, state.walletBusy)}<article class="panel wallet-fund-card">${getApiBase() ? `<button class="button button-outline button-small ej-refresh" type="button" data-action="refresh-wallet" ${state.walletBusy || !state.loaded.wallet ? 'disabled' : ''}>${icon('arrows', 15)} ${state.walletBusy || !state.loaded.wallet ? 'Checking…' : 'Check for deposit'}</button>` : ''}${getApiBase() && !state.accountChecked ? `<p role="status">${state.loaded.wallet && !state.walletBusy ? 'Bank details unavailable. Try checking again.' : 'Loading bank details…'}</p>` : `<div class="panel-head"><div><span class="eyebrow">FUND YOUR WALLET</span><h2>Add money to your wallet</h2></div><span class="secure-pill">${icon('bank', 15)} Bank transfer</span></div><p>${state.account ? 'A provider fee may apply. Check the account name before sending money. Your wallet is credited automatically once the bank confirms the payment.' : 'Get a personal bank account for your wallet. A provider fee may apply to deposits.'}</p>${state.account ? `<div class="account-details"><div class="account-created"><span>${icon('check', 18)} Your account is ready</span><small>Always check that the account name matches before you send money.</small></div><dl><div><dt>Bank</dt><dd>${escapeHTML(state.account.bankName || '—')}</dd></div><div><dt>Account name</dt><dd>${escapeHTML(state.account.accountName || '—')}</dd></div><div><dt>Account number</dt><dd><strong>${escapeHTML(state.account.accountNumber || '—')}</strong><button class="icon-button" data-action="copy-account" aria-label="Copy account number">${icon('copy', 17)}</button></dd></div></dl><div class="account-actions"><button class="button button-small" type="button" data-action="copy-account">${icon('copy', 15)} Copy account number</button><button class="button button-outline button-small" type="button" data-action="copy-account-details">Copy all details</button></div></div><ol class="deposit-steps"><li><b>Copy</b> the account number</li><li><b>Transfer</b> any amount from your bank app</li><li><b>Done</b> – your balance updates automatically</li></ol><p class="muted-caption">A provider fee may be deducted from deposits. If a transfer has not appeared after a few minutes, tap “Check for deposit” or contact support with your transfer reference.</p>` : `<form class="inline-account-form" data-form="virtual-account"><label>Phone number for your account<input name="phoneNumber" type="tel" required minlength="7" placeholder="e.g. 0810 123 4567"></label><button class="button" type="submit">Create deposit account ${icon('arrow', 16)}</button></form><p class="muted-caption">You only need to do this once. The same account is used for all your future deposits.</p>`}`}</article></section>
+    <section class="wallet-layout">${balanceCard(balance, formatAmount, state.balanceHidden, balanceCaption, state.walletBusy)}<article class="panel wallet-fund-card">${getApiBase() ? `<button class="button button-outline button-small ej-refresh" type="button" data-action="refresh-wallet" ${state.walletBusy || !state.loaded.wallet ? 'disabled' : ''}>${icon('arrows', 15)} ${state.walletBusy || !state.loaded.wallet ? 'Checking…' : 'Check for deposit'}</button>` : ''}${getApiBase() && !state.accountChecked ? `<p role="status">${state.loaded.wallet && !state.walletBusy ? 'Bank details unavailable. Try checking again.' : 'Loading bank details…'}</p>` : `<div class="panel-head"><div><span class="eyebrow">FUND YOUR WALLET</span><h2>Add money to your wallet</h2></div><span class="secure-pill">${icon('bank', 15)} Bank transfer</span></div><p>${state.account ? 'A fee may apply. Check the account name before sending money. Your wallet is credited automatically once the bank confirms the payment.' : 'Get a personal bank account for your wallet. A fee may apply to deposits.'}</p>${state.account ? `<div class="account-details"><div class="account-created"><span>${icon('check', 18)} Your account is ready</span><small>Always check that the account name matches before you send money.</small></div><dl><div><dt>Bank</dt><dd>${escapeHTML(state.account.bankName || '—')}</dd></div><div><dt>Account name</dt><dd>${escapeHTML(state.account.accountName || '—')}</dd></div><div><dt>Account number</dt><dd><strong>${escapeHTML(state.account.accountNumber || '—')}</strong><button class="icon-button" data-action="copy-account" aria-label="Copy account number">${icon('copy', 17)}</button></dd></div></dl><div class="account-actions"><button class="button button-small" type="button" data-action="copy-account">${icon('copy', 15)} Copy account number</button><button class="button button-outline button-small" type="button" data-action="copy-account-details">Copy all details</button></div></div><ol class="deposit-steps"><li><b>Copy</b> the account number</li><li><b>Transfer</b> any amount from your bank app</li><li><b>Done</b> – your balance updates automatically</li></ol><p class="muted-caption">A fee may be deducted from deposits. If a transfer has not appeared after a few minutes, tap “Check for deposit” or contact support with your transfer reference.</p>` : `<form class="inline-account-form" data-form="virtual-account"><label>Phone number for your account<input name="phoneNumber" type="tel" required minlength="7" placeholder="e.g. 0810 123 4567"></label><button class="button" type="submit">Create deposit account ${icon('arrow', 16)}</button></form><p class="muted-caption">You only need to do this once. The same account is used for all your future deposits.</p>`}`}</article></section>
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Wallet transactions</h2></div><a data-link class="text-link" href="/transactions">View all ${icon('arrow', 14)}</a></div>${transactionRows(transactions)}${getApiBase() ? '' : `<div class="preview-footnote">${icon('eye', 15)} Example wallet activity only.</div>`}</section>`);
 }
 
@@ -1063,10 +1060,10 @@ function orderDetailPage(id) {
   const delivery = state.delivery;
   const canReveal = String(order?.status || '').toUpperCase() === 'COMPLETED';
   if (!state.user) return accountShell('orders', `${pageHeading('ORDER DETAILS', 'Order details', 'Sign in to view a private order.') }<section class="panel"><div class="empty-state"><span>${icon('user', 24)}</span><b>Sign in required</b><p>Order details and delivery are never shown to a signed-out visitor.</p><a class="button button-small" href="/login" data-link>Sign in</a></div></section>`);
-  if (!order && state.authMessage) return accountShell('orders', `${pageHeading('ORDER DETAILS', 'Order unavailable', 'The server did not confirm this order for the current account.')}<div class="preview-notice" role="alert">${icon('warning', 17)}<span>${escapeHTML(state.authMessage)}</span><a data-link href="/orders">Back to orders</a></div>`);
-  const deliveryModal = state.deliveryModalOpen ? `<div class="delivery-modal-backdrop" data-action="close-delivery-modal"><section class="delivery-modal" role="dialog" aria-modal="true" aria-labelledby="delivery-modal-title" aria-describedby="delivery-modal-description"><header class="delivery-modal-header"><div><span class="eyebrow">PRIVATE ORDER DELIVERY</span><h2 id="delivery-modal-title">Your purchased logs</h2></div><button class="delivery-modal-close" type="button" data-action="close-delivery-modal" aria-label="Close delivery details">${icon('x', 19)}</button></header><p id="delivery-modal-description" class="delivery-modal-intro">These details belong to your completed order. Keep them private.</p>${state.deliveryLoading ? `<div class="delivery-modal-state"><span class="delivery-spinner"></span><b>Retrieving your delivery…</b><small>Verifying your order with the server.</small></div>` : state.deliveryError ? `<div class="delivery-modal-error" role="alert"><b>Could not reveal delivery</b><p>${escapeHTML(state.deliveryError)}</p><button class="button button-outline button-small" data-action="reveal-delivery" data-id="${escapeHTML(id)}">Try again</button></div>` : `<div class="delivery-modal-content">${delivery?.lines?.length ? delivery.lines.map((line, index) => `<article class="delivery-line"><span class="delivery-line-label">${delivery.lines.length > 1 ? `LOG ${index + 1}` : 'DELIVERY DETAILS'}</span><pre>${escapeHTML(line)}</pre></article>`).join('') : '<div class="delivery-modal-state"><b>No delivery details returned</b><small>Please contact support if you believe this is an error.</small></div>'}</div>${delivery?.lines?.length ? `<footer class="delivery-modal-footer"><button class="button" data-action="copy-delivery">${icon('copy', 16)} Copy details</button><small>Details are kept in memory only and cleared when you leave this order or sign out.</small></footer>` : ''}`}</section></div>` : '';
+  if (!order && state.authMessage) return accountShell('orders', `${pageHeading('ORDER DETAILS', 'Order unavailable', 'We couldn’t find this order on your account.')}<div class="preview-notice" role="alert">${icon('warning', 17)}<span>${escapeHTML(state.authMessage)}</span><a data-link href="/orders">Back to orders</a></div>`);
+  const deliveryModal = state.deliveryModalOpen ? `<div class="delivery-modal-backdrop" data-action="close-delivery-modal"><section class="delivery-modal" role="dialog" aria-modal="true" aria-labelledby="delivery-modal-title" aria-describedby="delivery-modal-description"><header class="delivery-modal-header"><div><span class="eyebrow">PRIVATE ORDER DELIVERY</span><h2 id="delivery-modal-title">Your purchased logs</h2></div><button class="delivery-modal-close" type="button" data-action="close-delivery-modal" aria-label="Close delivery details">${icon('x', 19)}</button></header><p id="delivery-modal-description" class="delivery-modal-intro">These details belong to your completed order. Keep them private.</p>${state.deliveryLoading ? `<div class="delivery-modal-state"><span class="delivery-spinner"></span><b>Retrieving your delivery…</b><small>Checking your order.</small></div>` : state.deliveryError ? `<div class="delivery-modal-error" role="alert"><b>Could not reveal delivery</b><p>${escapeHTML(state.deliveryError)}</p><button class="button button-outline button-small" data-action="reveal-delivery" data-id="${escapeHTML(id)}">Try again</button></div>` : `<div class="delivery-modal-content">${delivery?.lines?.length ? delivery.lines.map((line, index) => `<article class="delivery-line"><span class="delivery-line-label">${delivery.lines.length > 1 ? `LOG ${index + 1}` : 'DELIVERY DETAILS'}</span><pre>${escapeHTML(line)}</pre></article>`).join('') : '<div class="delivery-modal-state"><b>No delivery details returned</b><small>Please contact support if you believe this is an error.</small></div>'}</div>${delivery?.lines?.length ? `<footer class="delivery-modal-footer"><button class="button" data-action="copy-delivery">${icon('copy', 16)} Copy details</button><small>Details are kept in memory only and cleared when you leave this order or sign out.</small></footer>` : ''}`}</section></div>` : '';
   return accountShell('orders', `${pageHeading('ORDER DETAILS', 'Order details', 'Private order information is loaded only for the signed-in owner.')}
-    <section class="panel order-detail-panel"><div class="panel-head"><div><span class="eyebrow">PRIVATE ORDER</span><h2>${escapeHTML(title)}</h2></div><span class="status-pill ${String(status).toLowerCase()}">${escapeHTML(status)}</span></div>${order ? `<dl class="number-order-meta ej-facts"><div><dt>Placed</dt><dd>${escapeHTML(apiDate(order.createdAt))}</dd></div><div><dt>Total</dt><dd>${formatAmount(order.total ?? order.amount ?? order.totalAmount ?? 0)}</dd></div><div><dt>Reference</dt><dd>${escapeHTML(order.orderReference || order.reference || order.id || id)}</dd></div></dl>${canReveal ? `<div class="empty-state"><span>${icon('shield', 24)}</span><b>Your delivery is ready</b><p>Reveal the logs you purchased in a secure window. Delivery details are not saved in your browser storage.</p><button class="button" data-action="reveal-delivery" data-id="${escapeHTML(id)}">${icon('eye', 16)} Reveal purchased logs</button></div>` : `<div class="empty-state"><span>${icon('clock', 24)}</span><b>Delivery is not available</b><p>${escapeHTML(order.providerState === 'RECONCILIATION' ? 'The supplier outcome is uncertain. Keep this order and wait for administrator reconciliation; do not place another order.' : 'Delivery can be revealed only after the server confirms completed fulfillment.')}</p>${order.providerState && !['COMPLETED', 'FAILED', 'REFUNDED', 'CANCELLED', 'CANCELED'].includes(String(order.providerState).toUpperCase()) ? `<button class="button button-outline" data-action="order-refresh" data-id="${escapeHTML(id)}">Refresh order status</button>` : ''}</div>`}<div class="detail-actions"><a class="button button-outline" href="/orders" data-link>Back to orders</a></div>` : `<div class="empty-state"><span>${icon('clock', 24)}</span><b>Loading order…</b><p>Requesting owner-only order data.</p></div>`}</section>${deliveryModal}`);
+    <section class="panel order-detail-panel"><div class="panel-head"><div><span class="eyebrow">PRIVATE ORDER</span><h2>${escapeHTML(title)}</h2></div><span class="status-pill ${String(status).toLowerCase()}">${escapeHTML(status)}</span></div>${order ? `<dl class="number-order-meta ej-facts"><div><dt>Placed</dt><dd>${escapeHTML(apiDate(order.createdAt))}</dd></div><div><dt>Total</dt><dd>${formatAmount(order.total ?? order.amount ?? order.totalAmount ?? 0)}</dd></div><div><dt>Reference</dt><dd>${escapeHTML(order.orderReference || order.reference || order.id || id)}</dd></div></dl>${canReveal ? `<div class="empty-state"><span>${icon('shield', 24)}</span><b>Your delivery is ready</b><p>Reveal the logs you purchased in a secure window. Delivery details are not saved in your browser storage.</p><button class="button" data-action="reveal-delivery" data-id="${escapeHTML(id)}">${icon('eye', 16)} Reveal purchased logs</button></div>` : `<div class="empty-state"><span>${icon('clock', 24)}</span><b>Delivery is not available</b><p>${escapeHTML(order.providerState === 'RECONCILIATION' ? 'Your order is still being checked. Keep this order and wait for administrator reconciliation; do not place another order.' : 'Delivery can be revealed only after your order is complete.')}</p>${order.providerState && !['COMPLETED', 'FAILED', 'REFUNDED', 'CANCELLED', 'CANCELED'].includes(String(order.providerState).toUpperCase()) ? `<button class="button button-outline" data-action="order-refresh" data-id="${escapeHTML(id)}">Refresh order status</button>` : ''}</div>`}<div class="detail-actions"><a class="button button-outline" href="/orders" data-link>Back to orders</a></div>` : `<div class="empty-state"><span>${icon('clock', 24)}</span><b>Loading order…</b><p>Requesting owner-only order data.</p></div>`}</section>${deliveryModal}`);
 }
 
 function numbersPage() { return renderNumbersPage({ state, pageHeading, accountShell, icon }); }
@@ -1091,16 +1088,56 @@ function transactionsPage() {
     ? transactionRows(rows)
     : `<div class="empty-state"><span>${icon('filter', 24)}</span><b>${all.length ? 'No transactions match' : 'No transactions yet'}</b><p>${all.length ? 'Try a different filter.' : 'Your deposits and purchases will appear here.'}</p>${all.length ? '<button class="button button-small" type="button" data-action="tx-reset">Clear filters</button>' : ''}</div>`;
   return accountShell('transactions', `${pageHeading('WALLET LEDGER', 'Transaction history', 'A clear record of wallet credits, purchases, and other account activity.')}
-    <section class="panel"><div class="panel-head"><div><span class="eyebrow">YOUR WALLET</span><h2>Transactions</h2></div><button class="button button-outline button-small" type="button" aria-expanded="${Boolean(state.txFilterOpen)}" data-action="filter-transactions">${icon('filter', 16)} Filter${activeCount ? ` (${activeCount})` : ''}</button></div>${panel}<div class="filter-chips" role="group" aria-label="Transaction type">${chips}</div>${body}${getApiBase() ? '' : `<div class="preview-footnote">${icon('eye', 15)} Example ledger only. Confirmed transactions are read from the API.</div>`}</section>`);
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">YOUR WALLET</span><h2>Transactions</h2></div><button class="button button-outline button-small" type="button" aria-expanded="${Boolean(state.txFilterOpen)}" data-action="filter-transactions">${icon('filter', 16)} Filter${activeCount ? ` (${activeCount})` : ''}</button></div>${panel}<div class="filter-chips" role="group" aria-label="Transaction type">${chips}</div>${body}${getApiBase() ? '' : `<div class="preview-footnote">${icon('eye', 15)} Preview only. These transactions are examples.</div>`}</section>`);
+}
+
+const profileTabs = [
+  ['personal', 'Personal info', 'user'],
+  ['security', 'Security', 'shield'],
+  ['notifications', 'Notifications', 'bell'],
+];
+
+function bindProfileTabs() {
+  const list = app.querySelector('[data-profile-tabs]');
+  if (!list) return;
+  const tabs = [...list.querySelectorAll('[role="tab"]')];
+  function select(tab) {
+    tabs.forEach(button => {
+      const selected = button === tab;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      document.getElementById(button.getAttribute('aria-controls')).hidden = !selected;
+    });
+    // Keep the current form nodes and scroll position while switching sections.
+    history.replaceState(history.state, '', '#' + tab.dataset.section);
+    tab.focus({ preventScroll: true });
+  }
+  tabs.forEach((button, index) => {
+    button.addEventListener('click', () => select(button));
+    button.addEventListener('keydown', event => {
+      const keys = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 };
+      if (!Object.hasOwn(keys, event.key)) return;
+      event.preventDefault();
+      select(tabs[(keys[event.key] + tabs.length) % tabs.length]);
+    });
+  });
 }
 
 function profilePage() {
+  const active = profileTabs.find(([key]) => '#' + key === window.location.hash)?.[0] || 'personal';
+  const panelAttrs = key => `id="settings-${key}" role="tabpanel" aria-labelledby="tab-${key}" tabindex="0" ${active === key ? '' : 'hidden'}`;
   const user = state.profile || state.user || (!state.signedOut && !getApiBase() ? sampleUser : {});
   return accountShell('profile', `${pageHeading('ACCOUNT SETTINGS', 'Profile & settings', 'Manage your personal details, security, and notification preferences.')}
-    <div class="settings-layout"><aside class="settings-nav"><a class="active" href="#personal">${icon('user', 18)} Personal information</a><a href="#security">${icon('shield', 18)} Security</a><a href="#notifications">${icon('bell', 18)} Notifications</a><a href="#api-settings">${icon('settings', 18)} API connection</a></aside><div class="settings-content"><section class="panel settings-panel" id="personal"><div class="panel-head"><div><span class="eyebrow">YOUR PROFILE</span><h2>Personal information</h2></div><span class="avatar avatar-large">${escapeHTML((user.fullName || 'H').slice(0, 1))}</span></div><form class="stack-form form-two-col" data-form="profile"><label>Full name<input name="fullName" required value="${escapeHTML(user.fullName || '')}"></label><label>Email address<input name="email" type="email" value="${escapeHTML(user.email || '')}" readonly></label><label>Phone number<input name="phoneNumber" type="tel" value="${escapeHTML(user.phoneNumber || '')}"></label><div class="form-end"><button class="button button-small" type="submit">Update profile</button></div></form><p class="preview-footnote">Profile changes are saved only after the API accepts them.</p></section>
-      <section class="panel settings-panel" id="security"><div class="panel-head"><div><span class="eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div>${icon('shield', 22, 'panel-head-icon')}</div><form class="stack-form form-two-col" data-form="password"><label>Current password<input name="currentPassword" type="password" required autocomplete="current-password"></label><label>New password<input name="newPassword" type="password" required minlength="8" autocomplete="new-password"></label><div class="form-end"><button class="button button-small" type="submit">Update password</button></div></form></section>
-      <section class="panel settings-panel" id="notifications"><div class="panel-head"><div><span class="eyebrow">PREFERENCES</span><h2>Notifications</h2></div></div><label class="preference-row"><span><b>Account and order updates</b><small>Important changes to orders, wallet and security.</small></span><input type="checkbox" checked disabled aria-label="Account and order updates enabled in prototype"></label><p class="preview-footnote">Preference storage is not yet included in the supplied API.</p></section>
-      <section class="panel settings-panel" id="api-settings"><div class="panel-head"><div><span class="eyebrow">INTEGRATION</span><h2>Connect your API</h2></div><span class="connection-pill ${state.apiConnected ? 'connected' : ''}"><i></i>${state.apiConnected ? 'Reachable' : 'Not connected'}</span></div><p>Enter the API base URL ending in <code>/api/v1</code>. For this single-port setup, use <code>/api/v1</code>. This field is not a secret; do not paste provider keys here.</p><form class="api-config-form" data-form="api-config"><label class="sr-only" for="apiBase">API base URL</label><input id="apiBase" name="apiBase" type="text" placeholder="/api/v1" value="${escapeHTML(getApiBase())}"><button class="button button-small" type="submit">Save API URL</button></form><p class="muted-caption">Same-origin requests use the marketplace server; using the marketplace connection keeps setup simple.</p></section>
+    <div class="ej-settings">
+      <div data-profile-tabs class="ej-settings-tabs" role="tablist" aria-label="Profile settings">
+        ${profileTabs.map(([key, label, glyph]) => `<button type="button" role="tab" id="tab-${key}" data-section="${key}"
+          aria-controls="settings-${key}" aria-selected="${active === key}" tabindex="${active === key ? 0 : -1}">${icon(glyph, 18)}<span>${label}</span></button>`).join('')}
+      </div>
+      <div class="settings-content">
+      <section class="panel settings-panel" ${panelAttrs('personal')}><div class="panel-head"><div><span class="eyebrow">YOUR PROFILE</span><h2>Personal information</h2></div><span class="avatar avatar-large">${escapeHTML((user.fullName || 'H').slice(0, 1))}</span></div><form class="stack-form form-two-col" data-form="profile"><label>Full name<input name="fullName" required value="${escapeHTML(user.fullName || '')}"></label><label>Email address<input name="email" type="email" value="${escapeHTML(user.email || '')}" readonly></label><label>Phone number<input name="phoneNumber" type="tel" value="${escapeHTML(user.phoneNumber || '')}"></label><div class="form-end"><button class="button button-small" type="submit">Update profile</button></div></form></section>
+      <section class="panel settings-panel" ${panelAttrs('security')}><div class="panel-head"><div><span class="eyebrow">ACCOUNT SECURITY</span><h2>Change password</h2></div>${icon('shield', 22, 'panel-head-icon')}</div><form class="stack-form form-two-col" data-form="password"><label>Current password<input name="currentPassword" type="password" required autocomplete="current-password"></label><label>New password<input name="newPassword" type="password" required minlength="8" autocomplete="new-password"></label><div class="form-end"><button class="button button-small" type="submit">Update password</button></div></form></section>
+      <section class="panel settings-panel" ${panelAttrs('notifications')}><div class="panel-head"><div><span class="eyebrow">PREFERENCES</span><h2>Notifications</h2></div></div><label class="preference-row"><span><b>Account and order updates</b><small>Important changes to orders, wallet and security.</small></span><input type="checkbox" checked disabled aria-label="Account and order updates"></label><p class="preview-footnote">Notification preferences can’t be changed here yet.</p></section>
+
     </div></div>`);
 }
 
@@ -1127,7 +1164,7 @@ function notificationsPage() {
 }
 
 function supportPage() {
-  return `<div class="site-public">${publicHeader()}<main class="support-page page-wrap">${previewNotice()}<section class="support-hero" id="about"><div><span class="eyebrow">ABOUT EMMYJOSH LOGS</span><h1>Digital services,<br><span>made clearer.</span></h1><p>Emmyjosh Logs Marketplace brings together lawful digital services and account tools in a straightforward experience.</p><a data-link class="button" href="/marketplace">Explore marketplace ${icon('arrow', 17)}</a></div><div class="support-brand-visual">${logo('support-logo')}<span>YOUR TRUSTED LOGS &amp; VIRTUAL NUMBER HUB</span><div class="support-swoosh"></div></div></section><section class="support-content-grid"><article class="panel" id="contact"><div class="panel-head"><div><span class="eyebrow">WE’RE HERE TO HELP</span><h2>Contact support</h2></div>${icon('help', 23, 'panel-head-icon')}</div><p>Send a question or tell us what you need help with. Sign in to send a ticket. Never share passwords or verification codes.</p><form class="stack-form" data-form="support"><label>Subject<input name="subject" required minlength="3" maxlength="160" placeholder="How can we help?"></label><label>Message<textarea name="body" required minlength="3" maxlength="4000" rows="5" placeholder="Share a few details…"></textarea></label><button class="button" type="submit">Send support request ${icon('arrow', 17)}</button><p class="form-feedback" data-feedback></p></form></article><aside class="policy-panel"><span class="eyebrow">HELPFUL INFORMATION</span><a id="terms" href="#terms">Terms of service <small>Content pending</small><span>›</span></a><a id="privacy" href="#privacy">Privacy policy <small>Content pending</small><span>›</span></a><a id="refunds" href="#refunds">Refund information <small>Content pending</small><span>›</span></a><p id="password">Self-service password reset is currently unavailable.</p><div class="policy-note">${icon('shield', 18)}<p>Payment questions are reviewed against verified provider records. Official policy copy has not been provided yet.</p></div></aside></section></main>${siteFooter()}</div><div class="toast-slot" aria-live="polite"></div>`;
+  return `<div class="site-public">${publicHeader()}<main class="support-page page-wrap">${previewNotice()}<section class="support-hero" id="about"><div><span class="eyebrow">ABOUT EMMYJOSH LOGS</span><h1>Digital services,<br><span>made clearer.</span></h1><p>Emmyjosh Logs Marketplace brings together lawful digital services and account tools in a straightforward experience.</p><a data-link class="button" href="/marketplace">Explore marketplace ${icon('arrow', 17)}</a></div><div class="support-brand-visual">${logo('support-logo')}<span>YOUR TRUSTED LOGS &amp; VIRTUAL NUMBER HUB</span><div class="support-swoosh"></div></div></section><section class="support-content-grid"><article class="panel" id="contact"><div class="panel-head"><div><span class="eyebrow">WE’RE HERE TO HELP</span><h2>Contact support</h2></div>${icon('help', 23, 'panel-head-icon')}</div><p>Send a question or tell us what you need help with. Sign in to send a ticket. Never share passwords or verification codes.</p><form class="stack-form" data-form="support"><label>Subject<input name="subject" required minlength="3" maxlength="160" placeholder="How can we help?"></label><label>Message<textarea name="body" required minlength="3" maxlength="4000" rows="5" placeholder="Share a few details…"></textarea></label><button class="button" type="submit">Send support request ${icon('arrow', 17)}</button><p class="form-feedback" data-feedback></p></form></article><aside class="policy-panel"><span class="eyebrow">HELPFUL INFORMATION</span><a id="terms" href="#terms">Terms of service <small>Content pending</small><span>›</span></a><a id="privacy" href="#privacy">Privacy policy <small>Content pending</small><span>›</span></a><a id="refunds" href="#refunds">Refund information <small>Content pending</small><span>›</span></a><p id="password">Self-service password reset is currently unavailable.</p><div class="policy-note">${icon('shield', 18)}<p>Payment questions are reviewed against confirmed payment records.</p></div></aside></section></main>${siteFooter()}</div><div class="toast-slot" aria-live="polite"></div>`;
 }
 
 function adminSidebar(active) {
@@ -1160,7 +1197,7 @@ function adminPage(route) {
     inventory: ['STOCK CONTROL', 'Inventory', 'Review availability and inventory state.'],
     orders: ['FULFILMENT', 'Orders', 'Review orders and their current processing status.'],
     transactions: ['WALLET LEDGER', 'Transactions', 'Review financial records; corrections should remain auditable.'],
-    'virtual-accounts': ['PAYMENT OPERATIONS', 'Virtual accounts', 'Review provider account status and references.'],
+    'virtual-accounts': ['PAYMENT OPERATIONS', 'Virtual accounts', 'Review account status and references.'],
     notifications: ['CUSTOMER UPDATES', 'Notifications', 'Prepare relevant system notices for customers.'],
     support: ['CUSTOMER CARE', 'Support tickets', 'Review open support requests and replies.'],
     'audit-logs': ['ACCOUNTABILITY', 'Audit logs', 'Review sensitive administrator actions.'],
@@ -1177,7 +1214,7 @@ function adminDataPanel(section) {
     inventory: ['Reference', 'Product', 'Status', 'Updated'],
     orders: ['Reference', 'Customer', 'Status', 'Amount'],
     transactions: ['Reference', 'Type', 'Status', 'Amount'],
-    'virtual-accounts': ['Customer', 'Provider', 'Account status', 'Currency'],
+    'virtual-accounts': ['Customer', 'Bank', 'Account status', 'Currency'],
     notifications: ['Title', 'Audience', 'Status', 'Date'],
     support: ['Ticket', 'Customer', 'Status', 'Updated'],
     'audit-logs': ['Action', 'Actor', 'Target', 'Timestamp'],
@@ -1192,11 +1229,11 @@ function adminDataPanel(section) {
   else if (section === 'orders') rows = sampleOrders.map((x) => [x.reference, sampleUser.fullName, x.status, formatAmount(x.amount)]);
   else if (section === 'transactions') rows = sampleTransactions.map((x) => [x.reference, x.type, x.status, formatAmount(x.amount)]);
   else if (section === 'inventory') rows = sampleProducts.slice(0, 4).map((x, i) => [`DEMO-STOCK-${100 + i}`, x.name, x.available ? 'Example available' : 'Unavailable', 'Preview data']);
-  else if (section === 'virtual-accounts') rows = [['No live accounts', 'PocketFi', 'Not connected', 'NGN']];
+  else if (section === 'virtual-accounts') rows = [['No live accounts', '—', 'Not connected', 'NGN']];
   else if (section === 'notifications') rows = sampleNotifications.map((x) => [x.title, 'Example audience', 'Draft preview', x.time]);
-  else if (section === 'support') rows = [['No live tickets', 'Preview customer', 'Waiting for API', '—']];
-  else rows = [['API connection', 'Not configured', 'Preview only', '—'], ['Payment provider', 'PocketFi', 'Contract needs verification', '—']];
-  return `<section class="panel admin-table-panel"><div class="panel-head"><div><span class="eyebrow">${section.toUpperCase().replaceAll('-', ' ')}</span><h2>${headers[0]} and records</h2></div>${section === 'products' ? '<button class="button button-small" data-action="admin-create">' + icon('plus', 16) + ' Add product</button>' : '<button class="button button-outline button-small" data-action="admin-export">' + icon('filter', 16) + ' Filter</button>'}</div><div class="table-wrap"><table class="data-table"><thead><tr>${headers.map((head) => `<th>${escapeHTML(head)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHTML(cell)}</td>`).join('')}<td><button class="link-button" data-action="admin-review">Review</button></td></tr>`).join('')}</tbody></table></div><div class="preview-footnote">${icon('eye', 15)} Preview records only. Persistence requires an authenticated admin API response.</div></section>`;
+  else if (section === 'support') rows = [['No live tickets', 'Preview customer', 'Waiting for data', '—']];
+  else rows = [['Connection', 'Not configured', 'Preview only', '—'], ['Payments', '—', 'Contract needs verification', '—']];
+  return `<section class="panel admin-table-panel"><div class="panel-head"><div><span class="eyebrow">${section.toUpperCase().replaceAll('-', ' ')}</span><h2>${headers[0]} and records</h2></div>${section === 'products' ? '<button class="button button-small" data-action="admin-create">' + icon('plus', 16) + ' Add product</button>' : '<button class="button button-outline button-small" data-action="admin-export">' + icon('filter', 16) + ' Filter</button>'}</div><div class="table-wrap"><table class="data-table"><thead><tr>${headers.map((head) => `<th>${escapeHTML(head)}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHTML(cell)}</td>`).join('')}<td><button class="link-button" data-action="admin-review">Review</button></td></tr>`).join('')}</tbody></table></div><div class="preview-footnote">${icon('eye', 15)} Preview records only. Persistence requires administrator access.</div></section>`;
 }
 
 function render() {
@@ -1324,7 +1361,7 @@ async function loadSupplierQuotes() {
   } catch (error) {
     if (state.user?.id !== userId) return;
     state.supplierQuotes = [];
-    state.supplierError = error.message || 'Supplier quotes could not be confirmed.';
+    state.supplierError = error.message || 'Prices could not be confirmed.';
   } finally {
     if (state.user?.id === userId) { state.supplierLoading = false; if (window.location.pathname === '/marketplace') render(); }
   }
@@ -1399,7 +1436,7 @@ document.addEventListener('visibilitychange', () => {
 
 async function readOwnCatalog(path = '') {
   const response = await fetch(`/api/admin-tools/catalog${path}`, { headers: { 'X-EJ-Request': '1', Accept: 'application/json' }, credentials: 'omit' });
-  if (!response.ok) throw new Error('The own-stock catalog could not be loaded.');
+  if (!response.ok) throw new Error('The catalogue could not be loaded.');
   return response.json();
 }
 
@@ -1410,7 +1447,7 @@ async function loadOwnCatalog() {
     state.ownProductError = '';
   } catch {
     state.ownProducts = [];
-    state.ownProductError = 'Own-stock listings are not available from the admin backend yet.';
+    state.ownProductError = 'Listings are not available from the admin backend yet.';
   }
   if (['/', '/marketplace'].includes(window.location.pathname)) render();
 }
@@ -1426,7 +1463,7 @@ async function loadOwnProduct(id) {
     state.ownProductError = '';
   } catch {
     state.currentProduct = null;
-    state.ownProductError = 'This own-stock listing is not active or could not be loaded.';
+    state.ownProductError = 'This listing is not active or could not be loaded.';
   }
   if (window.location.pathname.startsWith('/product/ejl_')) render();
 }
@@ -1520,7 +1557,7 @@ async function loadAccountPage(route) {
       state.loaded = {};
     }
     state.authMessage = [401, 403].includes(error.status)
-      ? 'Your API session is missing or expired. Sign in to view customer data.'
+      ? 'Your session has ended. Sign in again.'
       : `Could not load account data: ${error.message}`;
     if (window.location.pathname.replace(/\/$/, '') === route) render();
   }
@@ -1584,7 +1621,7 @@ async function loadNumbersCatalog() {
   } catch (error) {
     if (requestId !== numbersRequestSeq) return;
     state.numberCatalog = null;
-    state.numberError = [401, 403].includes(error.status) ? 'Sign in again to view provider quotes.' : error.message || 'Provider quotes are not configured.';
+    state.numberError = [401, 403].includes(error.status) ? 'Sign in again to see current prices.' : error.message || 'Prices are temporarily unavailable.';
   } finally {
     if (requestId === numbersRequestSeq) {
       state.numberLoading = false;
@@ -1710,6 +1747,7 @@ async function loadOrderDetail(id) {
 }
 
 function bindEvents() {
+  bindProfileTabs();
   bindPasswords(app);
   app.querySelector('[data-balance]')?.addEventListener('click', () => {
     state.balanceHidden = !state.balanceHidden;
@@ -1747,7 +1785,7 @@ function bindEvents() {
     if (button) { button.disabled = true; button.dataset.originalText = button.textContent; button.textContent = 'Please wait…'; }
     try {
       if (kind === 'login') {
-        if (!getApiBase()) throw new ApiError('Connect the API URL in Profile & settings before using real login.', 0, 'NOT_CONFIGURED');
+        if (!getApiBase()) throw new ApiError('Sign-in is temporarily unavailable. Please try again later.', 0, 'NOT_CONFIGURED');
         clearPrivateCaches(); state.user = null; state.signedOut = true;
         await api.login({ identifier: values.identifier, password: values.password, rememberMe: form.rememberMe.checked });
         await refreshSession();
@@ -1758,7 +1796,7 @@ function bindEvents() {
       }
       if (kind === 'register') {
         if (values.password !== values.confirmPassword) throw new ApiError('Your passwords do not match.', 422, 'VALIDATION');
-        if (!getApiBase()) throw new ApiError('Connect the API URL in Profile & settings before creating a real account.', 0, 'NOT_CONFIGURED');
+        if (!getApiBase()) throw new ApiError('Registration is temporarily unavailable. Please try again later.', 0, 'NOT_CONFIGURED');
         clearPrivateCaches(); state.user = null; state.signedOut = true;
         await api.register(values);
         await refreshSession();
@@ -1776,60 +1814,32 @@ function bindEvents() {
         render(); void loadNumbersCatalog(); return;
       }
       if (kind === 'virtual-account') {
-        if (!getApiBase()) throw new ApiError('Connect the API before requesting a virtual account.', 0, 'NOT_CONFIGURED');
-        if (!state.user) throw new ApiError('Sign in through the configured API before requesting a virtual account.', 401, 'AUTH_REQUIRED');
+        if (!getApiBase()) throw new ApiError('Deposit accounts are temporarily unavailable.', 0, 'NOT_CONFIGURED');
+        if (!state.user) throw new ApiError('Sign in before requesting a virtual account.', 401, 'AUTH_REQUIRED');
         if (!window.confirm('Create a personal bank account for wallet deposits using this phone number?')) return;
         const result = await api.createVirtualAccount(values.phoneNumber);
         state.account = result.virtualAccount || null; state.accountChecked = Boolean(state.account); state.apiConnected = true;
         render(); toast(state.account ? 'Bank details loaded.' : 'Bank details unavailable.', state.account ? 'success' : 'error'); return;
       }
       if (kind === 'profile') {
-        if (!getApiBase() || !state.user) throw new ApiError('Sign in through the configured API before updating your profile.', 401, 'AUTH_REQUIRED');
+        if (!getApiBase() || !state.user) throw new ApiError('Sign in before updating your profile.', 401, 'AUTH_REQUIRED');
         const result = await api.updateProfile({ fullName: values.fullName, phoneNumber: values.phoneNumber });
         state.user = result.user || state.user;
         state.profile = state.user;
-        state.apiConnected = true; render(); toast('Profile updated by the API.', 'success'); return;
+        state.apiConnected = true; render(); toast('Profile updated.', 'success'); return;
       }
       if (kind === 'password') {
-        if (!getApiBase() || !state.user) throw new ApiError('Sign in through the configured API before changing your password.', 401, 'AUTH_REQUIRED');
+        if (!getApiBase() || !state.user) throw new ApiError('Sign in before changing your password.', 401, 'AUTH_REQUIRED');
         await api.updatePassword({ currentPassword: values.currentPassword, newPassword: values.newPassword });
-        state.apiConnected = true; form.reset(); toast('Password updated by the API.', 'success'); return;
+        state.apiConnected = true; form.reset(); toast('Password updated.', 'success'); return;
       }
       if (kind === 'support') {
-        if (!getApiBase() || !state.user) throw new ApiError('Sign in through the configured API before submitting a support ticket.', 401, 'AUTH_REQUIRED');
+        if (!getApiBase() || !state.user) throw new ApiError('Sign in before submitting a support ticket.', 401, 'AUTH_REQUIRED');
         await api.createSupportTicket(values.subject, values.body); state.apiConnected = true;
         state.supportTickets = null; state.loaded['/support'] = false;
-        form.reset(); render(); toast('Support request accepted by the API.', 'success'); return;
+        form.reset(); render(); toast('Support request received.', 'success'); return;
       }
-      if (kind === 'api-config') {
-        const configured = setApiBase(values.apiBase);
-        state.apiConnected = false;
-        state.apiMessage = '';
-        state.productError = '';
-        state.authMessage = '';
-        state.user = null;
-        state.signedOut = true;
-        state.profile = null;
-        state.productCache = configured ? [] : [...sampleProducts];
-        state.productQueryKey = '';
-        state.productsLoading = false;
-        state.loaded = {};
-        state.dashboard = null;
-        state.wallet = null;
-        state.orders = null;
-        state.transactions = null;
-        state.notifications = null;
-        state.supportTickets = null;
-        state.account = null;
-        state.currentProduct = null;
-        if (!configured) { toast('API URL cleared. Preview sample data is available.', 'success'); render(); return; }
-        try {
-          await api.categories(); state.apiConnected = true; state.apiMessage = '';
-          try { await refreshSession(); toast('Connection and sign-in confirmed.', 'success'); }
-          catch { toast('Connection is working. Sign in to view your account.', 'info'); }
-        } catch (error) { state.apiMessage = error.message; state.authMessage = 'We could not check the connection. Please try again.'; toast('Connection saved, but could not be checked. Please try again.', 'error'); }
-        render(); return;
-      }
+
     } catch (error) {
       toast(error.message || 'The request could not be completed.', 'error');
       const feedback = form.querySelector('[data-feedback]'); if (feedback) feedback.textContent = error.message;
@@ -1843,12 +1853,12 @@ function bindEvents() {
     if (action === 'refresh-supplier-logs') { state.supplierLoaded = false; void loadSupplierQuotes(); return; }
     if (action === 'purchase-supplier-logs') {
       const quote = state.supplierQuotes.find(item => item.id === control.dataset.quote);
-      if (!state.user || !quote || !state.supplierStatus?.purchasesEnabled) return toast('This supplier listing is not enabled for checkout.', 'error');
+      if (!state.user || !quote || !state.supplierStatus?.purchasesEnabled) return toast('This listing is not enabled for checkout.', 'error');
       if (state.purchasePending) return;
       const input = document.getElementById(`don-quantity-${quote.id}`);
       const quantity = Number(input?.value || quote.minQty || 1);
       if (!Number.isSafeInteger(quantity) || quantity < Number(quote.minQty || 1) || quantity > Number(quote.maxQty || 1)) return toast('Choose a quantity within the listed limits.', 'error');
-      if (!window.confirm(`Submit ${quantity} unit(s) of ${quote.name} at the listed unit price? Your wallet will be charged server-side. Unknown supplier delivery remains in Orders for reconciliation.`)) return;
+      if (!window.confirm(`Submit ${quantity} unit(s) of ${quote.name} at the listed unit price? Your wallet will be charged. If delivery is delayed, check Orders before trying again.`)) return;
       state.purchasePending = true; control.disabled = true;
       try {
         const result = await api.createSupplierLogsOrder(quote.id, quantity, quote.priceMinor);
@@ -1881,10 +1891,10 @@ function bindEvents() {
     if (action === 'purchase') {
       const listedProduct = catalogProducts().find(item => String(item.id) === String(control.dataset.product));
       if (String(control.dataset.product || '').startsWith('ejl_') && listedProduct?.checkoutEnabled !== true) return toast('This listing is not currently enabled for checkout. Refresh its price and stock.', 'error');
-      if (!getApiBase()) return toast('Preview mode only. Configure the API to request a real order.', 'error');
-      if (!state.user) return toast('Sign in through the configured API before continuing.', 'error');
+      if (!getApiBase()) return toast('Orders are unavailable in preview mode.', 'error');
+      if (!state.user) return toast('Sign in before continuing.', 'error');
       if (state.purchasePending) return toast('A purchase request is already in progress.', 'info');
-      if (!window.confirm('Submit this order to the connected API? It may debit your wallet. The server will determine the price, availability, and resulting order status.')) return;
+      if (!window.confirm('Place this order? We’ll confirm the price and availability before charging your wallet.')) return;
       state.purchasePending = true;
       const purchaseButtons = [...document.querySelectorAll('[data-action="purchase"]')];
       const originalMarkup = new Map(purchaseButtons.map((button) => [button, button.innerHTML]));
@@ -1895,13 +1905,13 @@ function bindEvents() {
         if (!Number.isSafeInteger(quantity) || quantity < Number(listedProduct?.minQty || 1) || quantity > Number(listedProduct?.maxQty || 100)) throw new Error('Quantity is outside the saved product limits.');
         const product = catalogProducts().find((item) => String(item.id) === String(productId));
         const expectedUnitPriceMinor = product?.priceMinor ?? null;
-        if (!/^\d+$/.test(String(expectedUnitPriceMinor || ''))) { toast('The server-listed unit price is unavailable. Refresh the product before checking out.', 'error'); return; }
+        if (!/^\d+$/.test(String(expectedUnitPriceMinor || ''))) { toast('The current unit price is unavailable. Refresh the product before checking out.', 'error'); return; }
         const result = await api.createOrder(productId, quantity, expectedUnitPriceMinor);
         const order = result.order || result;
         state.apiConnected = true; state.orders = null; state.dashboard = null;
         state.loaded['/orders'] = false; state.loaded['/dashboard'] = false;
         const reference = order.orderReference || order.reference || order.id || 'returned order';
-        toast(`API response for ${reference}: ${order.status || 'status unavailable'}. This does not confirm fulfilment.`, 'success');
+        toast(`Order ${reference} · ${order.status || 'Status unavailable'}. Check Orders for delivery updates.`, 'success');
       } catch (error) { toast(error.message, 'error'); }
       finally {
         state.purchasePending = false;
@@ -1921,7 +1931,7 @@ function bindEvents() {
       try {
         await api.markAllNotificationsRead();
         state.notifications = (state.notifications || []).map((item) => ({ ...item, read: true, isRead: true, readAt: item.readAt || new Date().toISOString() }));
-        state.apiConnected = true; render(); toast('Notifications marked as read by the API.', 'success');
+        state.apiConnected = true; render(); toast('Notifications marked as read.', 'success');
       }
       catch (error) { toast(error.message, 'error'); }
     }
@@ -1931,7 +1941,7 @@ function bindEvents() {
       try {
         await api.markNotificationRead(control.dataset.id);
         state.notifications = (state.notifications || []).map((item) => String(item.id) === String(control.dataset.id) ? { ...item, read: true, isRead: true, readAt: item.readAt || new Date().toISOString() } : item);
-        state.apiConnected = true; render(); toast('Notification updated by the API.', 'success');
+        state.apiConnected = true; render(); toast('Notification updated.', 'success');
       }
       catch (error) { toast(error.message, 'error'); }
     }
@@ -1940,8 +1950,8 @@ function bindEvents() {
       state.productQueryKey = '';
       void loadProducts(url.searchParams.get('q') || '', url.searchParams.get('category') || '', url.searchParams.get('sort') || 'popular');
     }
-    if (action === 'admin-create' || action === 'admin-export' || action === 'admin-review') toast('Admin actions are preview-only until a role-protected API is connected.', 'error');
-    if (action === 'example-details') toast('This is a sample order. Connect the API to view a real order record.', 'info');
+    if (action === 'admin-create' || action === 'admin-export' || action === 'admin-review') toast('Admin actions are preview-only for this account.', 'error');
+    if (action === 'example-details') toast('This is a sample order. Sign in to see your orders.', 'info');
     if (action === 'order-refresh') { const id = control.dataset.id; if (id) void loadOrderDetail(id); }
     if (action === 'close-delivery-modal') {
       if (event.target !== control) return;
@@ -1982,13 +1992,13 @@ function bindEvents() {
     }
     if (action === 'number-order') {
       if (!state.user) return toast('Sign in before requesting a number.', 'error');
-      if (!window.confirm('Request this number? The server will validate the quote and may debit your wallet.')) return;
+      if (!window.confirm('Request this number? We’ll check the price and may charge your wallet.')) return;
       try {
         const result = await api.createNumberOrder(control.dataset.quoteId);
         const order = result.order || result;
         const id = order?.id || order?.orderId || result.orderId;
         state.numberOrder = { ...(order || {}), orderId: id, ...(result.session ? { session: result.session } : {}) };
-        toast('Number order accepted by the API. Fulfilment is not assumed.', 'success');
+        toast('Order received. Check its status for updates.', 'success');
         if (id) navigate(`/numbers/orders/${encodeURIComponent(id)}`);
       } catch (error) { toast(error.message, 'error'); }
     }
@@ -2012,7 +2022,7 @@ function bindEvents() {
       if (!id || !window.confirm(`${action === 'number-finish' ? 'Finish' : 'Cancel'} this number order?`)) return;
       try {
         const result = action === 'number-finish' ? await api.finishNumberOrder(id) : await api.cancelNumberOrder(id);
-        state.numberOrder = result.order || result; render(); toast(`Number order ${action === 'number-finish' ? 'finish' : 'cancel'} request accepted by the API.`, 'success');
+        state.numberOrder = result.order || result; render(); toast(`Number order ${action === 'number-finish' ? 'finish' : 'cancel'} request received.`, 'success');
       } catch (error) { toast(error.message, 'error'); }
     }
     if (action === 'order-filter') {
@@ -2089,7 +2099,7 @@ function withTimeout(promise, ms = 12_000) {
   let timer;
   return Promise.race([
     promise,
-    new Promise((_, reject) => { timer = setTimeout(() => reject(new ApiError('The server took too long to respond.', 0, 'TIMEOUT')), ms); }),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new ApiError('The request timed out.', 0, 'TIMEOUT')), ms); }),
   ]).finally(() => clearTimeout(timer));
 }
 
