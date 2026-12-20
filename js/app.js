@@ -57,6 +57,7 @@ const state = {
   numberOrder: null,
   numberLoading: false,
   numberOrderLoading: false,
+  numberRequest: null,
   numberOrderRefreshing: false,
   numberError: '',
   supplierQuotes: [],
@@ -225,7 +226,7 @@ function publicHeader() {
 }
 
 const LANDING_CSS = `
-.lp{--ink:#17110d;--muted:#8a7e74;--o:#e8650a;--o2:#ff9a4d;--tint1:#fff1e3;--tint2:#ffe5cd;--line:#f0e3d4;--paper:#fffdf9;background:#fff;color:var(--ink);overflow-x:clip}
+.lp{--ink:var(--brown);--o:var(--orange-dark);--o2:var(--orange);--tint1:var(--orange-soft);--tint2:#ffe5cd;--line:var(--border);--paper:var(--cream);background:#fff;color:var(--ink);overflow-x:clip}
 .lp a:focus-visible,.lp button:focus-visible{outline:3px solid var(--o);outline-offset:3px;border-radius:12px}
 .lp-wrap{max-width:1200px;margin:0 auto;padding:0 24px}
 
@@ -236,7 +237,7 @@ const LANDING_CSS = `
 .lp-h1 .lp-muted{color:var(--muted)}
 .lp-lead{font-size:1.125rem;line-height:1.6;max-width:34em;margin:0 0 34px}
 .lp-actions{display:flex;flex-wrap:wrap;gap:12px}
-.lp-pill{display:inline-flex;align-items:center;gap:8px;padding:12px 24px;border-radius:999px;font-weight:600;text-decoration:none;background:var(--ink);color:#fff;border:1.5px solid var(--ink);transition:transform .2s ease,background .2s ease,color .2s ease}
+.lp-pill{display:inline-flex;align-items:center;gap:8px;padding:12px 24px;border-radius:var(--radius-md);font-weight:600;text-decoration:none;background:var(--ink);color:#fff;border:1.5px solid var(--ink);transition:transform var(--dur) var(--ease),background var(--dur) var(--ease),color var(--dur) var(--ease)}
 .lp-pill:hover{transform:translateY(-2px)}
 .lp-pill-line{background:transparent;color:var(--ink)}
 .lp-pill-line:hover{background:var(--ink);color:#fff}
@@ -298,7 +299,7 @@ const LANDING_CSS = `
 .lp-title{margin:72px 0 44px;font-size:clamp(2rem,4vw,3.2rem);line-height:1.1;letter-spacing:-.035em;font-weight:500;max-width:16em}
 .lp-title span{color:var(--muted)}
 .lp-bento{display:grid;grid-template-columns:repeat(12,1fr);gap:24px}
-.lp-card{position:relative;overflow:hidden;border-radius:22px;background:linear-gradient(160deg,var(--tint1),var(--tint2));padding:32px;min-height:460px;display:flex;flex-direction:column;text-decoration:none;color:var(--ink);transition:transform .35s ease,box-shadow .35s ease}
+.lp-card{position:relative;overflow:hidden;border-radius:var(--radius-lg);background:linear-gradient(160deg,var(--tint1),var(--tint2));padding:32px;min-height:460px;display:flex;flex-direction:column;text-decoration:none;color:var(--ink);transition:transform .35s ease,box-shadow .35s ease}
 .lp-card:hover{transform:translateY(-4px);box-shadow:0 30px 60px -34px rgba(120,50,0,.45)}
 .lp-card h3{margin:0 0 8px;font-size:1.5rem;letter-spacing:-.02em;font-weight:500;max-width:14em}
 .lp-card p{margin:0;color:#6e6055;line-height:1.55;max-width:34em}
@@ -887,30 +888,49 @@ function walletPage() {
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Wallet transactions</h2></div><a data-link class="text-link" href="/transactions">View all ${icon('arrow', 14)}</a></div>${transactionRows(transactions)}${getApiBase() ? '' : `<div class="preview-footnote">${icon('eye', 15)} Example wallet activity only.</div>`}</section>`);
 }
 
-function orderRows(orders, filter = 'All orders') {
+// Keep the shared history limited to receipt fields, never delivery or message bodies.
+function orderReceipt(item) {
+  const number = item.type === 'Virtual Numbers';
+  const lines = item.lines || [];
+  const fact = (label, value) => value == null || value === '' ? '' :
+    `<div><dt>${label}</dt><dd>${escapeHTML(value)}</dd></div>`;
+  const price = value => hasBalance(value) ? formatAmount(value) : null;
+  const facts = number
+    ? fact('Service', item.service || item.product) + fact('Country', item.country) +
+      fact('Operator', item.operator) + fact('SMS', item.messageCount == null ? 'Status unavailable' :
+        item.messageCount === 0 ? 'No messages' : item.messageCount === 1 ? '1 message' : `${item.messageCount} messages`)
+    : lines.length === 1 ? fact('Quantity', lines[0].quantity) + fact('Unit price', price(lines[0].unitPrice)) : '';
+  const breakdown = lines.length > 1 ? `<ul>${lines.map(line =>
+    `<li><span>${escapeHTML(line.name)} × ${escapeHTML(line.quantity)}</span><b>${price(line.total) || '—'}</b></li>`
+  ).join('')}</ul>` : '';
+  const id = number ? item.numberOrderId || item.id : item.id;
+  const path = number ? '/numbers/orders/' : '/orders/';
+  const label = number ? 'Number details' : item.type === 'Logs' ? 'Private delivery' : 'Order details';
+  return `<div class="ej-receipt">
+    <dl>${facts}${fact('Subtotal', price(item.subtotal))}${fact('Fees', price(item.fees))}</dl>
+    ${breakdown}
+    <div class="ej-receipt-foot"><span>Ref · ${escapeHTML(item.reference)}</span>
+      ${id && getApiBase() ? `<a class="link-button" data-link href="${path}${encodeURIComponent(id)}">${label} ${icon('arrow', 15)}</a>` : ''}
+    </div>
+  </div>`;
+}
+
+function orderRows(orders, filter = 'All orders', expanded = false) {
   if (!orders.length) return `<div class="empty-state"><span>${icon('bag', 24)}</span><b>${filter === 'All orders' ? 'No orders yet' : 'No matching orders'}</b><p>${filter === 'All orders' ? 'Your purchases will appear here.' : 'Choose All orders to see your other purchases.'}</p></div>`;
   return `<div class="ej-orders">${orders.map(item => {
     const status = String(item.status || 'Unknown').replaceAll('_', ' ');
-    const tone = /^(completed|finished|successful)$/i.test(status) ? 'complete'
-      : /^(cancelled|canceled|failed|expired)$/i.test(status) ? 'closed' : 'pending';
+    const tone = /^(completed|finished|successful|received)$/i.test(status) ? 'complete'
+      : /^(cancelled|canceled|failed|expired|refunded)$/i.test(status) ? 'closed' : 'pending';
     const amount = hasBalance(item.amount) ? formatAmount(item.amount) : '—';
-    const lines = item.lines || [];
-    return `<details class="ej-order">
+    return `<details class="ej-order" ${expanded ? 'open' : ''}>
       <summary>
         <span class="ej-order-icon">${icon(item.type === 'Virtual Numbers' ? 'phone' : 'file', 18)}</span>
-        <span class="ej-product"><b>${escapeHTML(item.product)}</b><small>${escapeHTML(item.date)}</small></span>
+        <span class="ej-product"><b>${escapeHTML(item.product)}</b><small>${escapeHTML(item.type || 'Service')} · ${escapeHTML(item.date)}</small></span>
         <span class="ej-state ${tone}">${escapeHTML(status)}</span>
         <b class="ej-total">${amount}</b>
         <span aria-hidden="true" class="ej-chevron"></span>
       </summary>
-      <div class="ej-receipt">
-        <dl><div><dt>Reference</dt><dd>${escapeHTML(item.reference)}</dd></div>
-          <div><dt>Category</dt><dd>${escapeHTML(item.type || 'Service')}</dd></div>
-          ${hasBalance(item.fees) ? `<div><dt>Fees</dt><dd>${formatAmount(item.fees)}</dd></div>` : ''}
-        </dl>
-        ${lines.length ? `<ul>${lines.map(line => `<li><span>${escapeHTML(line.name)} × ${escapeHTML(line.quantity)}</span><b>${hasBalance(line.total) ? formatAmount(line.total) : '—'}</b></li>`).join('')}</ul>` : ''}
-        ${item.id && getApiBase() ? `<button class="link-button" data-action="order-detail" data-id="${escapeHTML(item.id)}">Open order ${icon('arrow', 15)}</button>` : ''}
-      </div>
+      ${orderReceipt(item)}
     </details>`;
   }).join('')}</div>`;
 }
@@ -939,11 +959,15 @@ function mapOrders(rows) {
       name: line.productNameSnapshot || line.product?.name || line.productName || line.productId || 'Item',
       quantity: line.quantity ?? 1,
       total: line.lineTotal,
+      unitPrice: line.unitPrice,
     }));
     const names = lines.map(line => line.name);
     const categories = lineItems.map((line) => line.product?.category?.slug || line.categorySlug || line.productCategorySlug).filter(Boolean);
-    const numberType = categories.includes('virtual-numbers');
-    const logType = categories.includes('logs');
+    const kind = String(item.type || '').toLowerCase().replace(/[ _]+/g, '-');
+    const numberType = categories.includes('virtual-numbers') || ['virtual-number','virtual-numbers'].includes(kind) || Boolean(item.numberOrderId);
+    const logType = categories.includes('logs') || ['log','logs'].includes(kind);
+    const session = item.session || {};
+    const messages = Array.isArray(session.messages) ? session.messages : null;
     return {
       id: item.id,
       reference: item.orderReference || item.reference || item.id || '—',
@@ -953,6 +977,12 @@ function mapOrders(rows) {
       status: item.providerState || item.state || item.status || '—',
       amount: item.total ?? item.amount ?? item.totalAmount,
       fees: item.fees,
+      subtotal: item.subtotal,
+      numberOrderId: item.numberOrderId || (numberType ? item.orderId : null),
+      service: session.serviceName || session.service || item.service || item.requestPayload?.service,
+      country: session.country || item.country || item.requestPayload?.country,
+      operator: session.operator || item.operator,
+      messageCount: messages ? messages.length : Number.isSafeInteger(item.messageCount) ? item.messageCount : null,
       lines,
     };
   });
@@ -1013,8 +1043,8 @@ function ordersPage() {
   const waiting = getApiBase() && state.orders === null;
   const content = waiting
     ? `<p role="status">${state.authMessage ? 'Could not load your orders.' : 'Loading orders…'}</p>`
-    : orderRows(visibleOrders, activeFilter);
-  return accountShell('orders', `${pageHeading('ORDER HISTORY', 'My Orders', 'Tap an order to see its receipt.')}
+    : orderRows(visibleOrders, activeFilter, true);
+  return accountShell('orders', `${pageHeading('ORDER HISTORY', 'My Orders', 'Your receipts and latest order status.')}
     <section class="panel ej-history">
       <div class="ej-filters" role="group" aria-label="Filter orders">${filters.map(filter => {
         const count = filter === 'All orders' ? mappedOrders.length : mappedOrders.filter(order => order.type === filter).length;
@@ -1171,6 +1201,10 @@ function adminDataPanel(section) {
 
 function render() {
   const route = window.location.pathname.replace(/\/$/, '') || '/';
+  if (!route.startsWith('/numbers/orders/')) {
+    state.numberRequest = null;
+    state.numberOrderLoading = false;
+  }
   const PROTECTED_ROUTES = ['/dashboard', '/wallet', '/orders', '/numbers', '/transactions', '/profile', '/notifications'];
   if (!state.user && (PROTECTED_ROUTES.includes(route) || route.startsWith('/orders/') || route.startsWith('/numbers/orders/'))) {
     state.authMessage = state.authMessage || 'Please sign in to continue.';
@@ -1232,8 +1266,11 @@ function render() {
     state.loaded.numbers = true;
     void loadNumbersCatalog();
   }
-  if (route.startsWith('/numbers/orders/') && getApiBase() && state.user && state.numberOrder?.orderId !== route.slice('/numbers/orders/'.length)) {
-    void loadNumberOrder(route.slice('/numbers/orders/'.length));
+  const numberId = numberOrderRouteId();
+  if (numberId && getApiBase() && state.user && state.numberRequest?.id !== numberId &&
+      String(state.numberOrder?.orderId ?? state.numberOrder?.id ?? '') !== numberId) {
+    void loadNumberOrder(numberId);
+    return;
   }
   // Fetch the order only once per visit: loadOrderDetail marks the id as requested before it re-renders,
   // so a render (or a failed request) can never trigger another fetch.
@@ -1294,6 +1331,7 @@ async function loadSupplierQuotes() {
 }
 
 function clearPrivateCaches() {
+  state.numberRequest = null; state.numberOrderLoading = false;
   state.accountChecked = false; state.walletStatus = ''; state.walletBusy = false;
   stopSessionMonitor();
   state.loaded = {};
@@ -1337,7 +1375,7 @@ function recoverStuckLoading() {
   if (state.productsLoading) { state.productsLoading = false; state.productQueryKey = ''; changed = true; }
   if (state.supplierLoading) { state.supplierLoading = false; state.supplierLoaded = false; changed = true; }
   if (state.numberLoading) { state.numberLoading = false; state.loaded.numbers = false; changed = true; }
-  if (state.numberOrderLoading) { state.numberOrderLoading = false; state.numberOrder = null; changed = true; }
+  if (state.numberOrderLoading) { state.numberRequest = null; state.numberOrderLoading = false; state.numberOrder = null; changed = true; }
   const dataKey = ACCOUNT_DATA_KEYS[route];
   if (dataKey && state.user && state.loaded[route] && state[dataKey] === null) { state.loaded[route] = false; changed = true; }
   if (route === '/wallet' && state.user && state.loaded.wallet && state.walletBusy) { state.loaded.wallet = false; changed = true; }
@@ -1627,16 +1665,20 @@ async function refreshNumberOrder(id, { silent = false } = {}) {
 
 async function loadNumberOrder(id) {
   if (!state.user) return;
+  // A render while loading or after failure must not schedule this request again.
+  const request = { id };
+  state.numberRequest = request;
+  const current = () => state.numberRequest === request && numberOrderRouteId() === id;
   state.numberOrderLoading = true; state.numberError = ''; state.numberOrder = null; render();
   try {
     const result = await api.numberOrder(id);
+    if (!current()) return;
     state.numberOrder = result.order || result;
     state.apiConnected = true;
   } catch (error) {
-    state.numberError = [401, 403].includes(error.status) ? 'This number order is not available to the signed-in account.' : error.message || 'Number order status is unavailable.';
+    if (current()) state.numberError = [401, 403].includes(error.status) ? 'This number order is not available to the signed-in account.' : error.message || 'Number order status is unavailable.';
   } finally {
-    state.numberOrderLoading = false;
-    if (window.location.pathname.replace(/\/$/, '') === `/numbers/orders/${id}`) render();
+    if (current()) { state.numberOrderLoading = false; render(); }
   }
 }
 
@@ -1900,11 +1942,6 @@ function bindEvents() {
     }
     if (action === 'admin-create' || action === 'admin-export' || action === 'admin-review') toast('Admin actions are preview-only until a role-protected API is connected.', 'error');
     if (action === 'example-details') toast('This is a sample order. Connect the API to view a real order record.', 'info');
-    if (action === 'order-detail') {
-      if (!getApiBase()) return toast('This is an example order. Connect the API to view a real order record.', 'info');
-      if (!state.user) return toast('Sign in before viewing order details.', 'error');
-      navigate(`/orders/${encodeURIComponent(control.dataset.id)}`);
-    }
     if (action === 'order-refresh') { const id = control.dataset.id; if (id) void loadOrderDetail(id); }
     if (action === 'close-delivery-modal') {
       if (event.target !== control) return;
