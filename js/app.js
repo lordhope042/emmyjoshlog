@@ -887,9 +887,32 @@ function walletPage() {
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Wallet transactions</h2></div><a data-link class="text-link" href="/transactions">View all ${icon('arrow', 14)}</a></div>${transactionRows(transactions)}${getApiBase() ? '' : `<div class="preview-footnote">${icon('eye', 15)} Example wallet activity only.</div>`}</section>`);
 }
 
-function orderRows(orders) {
-  if (!orders.length) return `<div class="empty-state"><span>${icon('bag', 24)}</span><b>No orders yet</b><p>Your orders will appear here after the API confirms them.</p></div>`;
-  return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Product</th><th>Date</th><th>Status</th><th>Amount</th><th></th></tr></thead><tbody>${orders.map((item) => `<tr><td><span class="table-product"><span class="table-product-icon">${icon(item.type === 'Virtual Numbers' ? 'phone' : 'file', 18)}</span><b>${escapeHTML(item.product)}</b><small>${escapeHTML(item.reference)}</small></span></td><td>${escapeHTML(item.date)}</td><td><span class="status-pill ${String(item.status).toLowerCase()}">${escapeHTML(item.status)}</span></td><td class="amount-cell">${formatAmount(item.amount)}</td><td><button class="link-button" data-action="order-detail" data-id="${escapeHTML(item.id || item.reference)}">Details</button></td></tr>`).join('')}</tbody></table></div>`;
+function orderRows(orders, filter = 'All orders') {
+  if (!orders.length) return `<div class="empty-state"><span>${icon('bag', 24)}</span><b>${filter === 'All orders' ? 'No orders yet' : 'No matching orders'}</b><p>${filter === 'All orders' ? 'Your purchases will appear here.' : 'Choose All orders to see your other purchases.'}</p></div>`;
+  return `<div class="ej-orders">${orders.map(item => {
+    const status = String(item.status || 'Unknown').replaceAll('_', ' ');
+    const tone = /^(completed|finished|successful)$/i.test(status) ? 'complete'
+      : /^(cancelled|canceled|failed|expired)$/i.test(status) ? 'closed' : 'pending';
+    const amount = hasBalance(item.amount) ? formatAmount(item.amount) : '—';
+    const lines = item.lines || [];
+    return `<details class="ej-order">
+      <summary>
+        <span class="ej-order-icon">${icon(item.type === 'Virtual Numbers' ? 'phone' : 'file', 18)}</span>
+        <span class="ej-product"><b>${escapeHTML(item.product)}</b><small>${escapeHTML(item.date)}</small></span>
+        <span class="ej-state ${tone}">${escapeHTML(status)}</span>
+        <b class="ej-total">${amount}</b>
+        <span aria-hidden="true" class="ej-chevron"></span>
+      </summary>
+      <div class="ej-receipt">
+        <dl><div><dt>Reference</dt><dd>${escapeHTML(item.reference)}</dd></div>
+          <div><dt>Category</dt><dd>${escapeHTML(item.type || 'Service')}</dd></div>
+          ${hasBalance(item.fees) ? `<div><dt>Fees</dt><dd>${formatAmount(item.fees)}</dd></div>` : ''}
+        </dl>
+        ${lines.length ? `<ul>${lines.map(line => `<li><span>${escapeHTML(line.name)} × ${escapeHTML(line.quantity)}</span><b>${hasBalance(line.total) ? formatAmount(line.total) : '—'}</b></li>`).join('')}</ul>` : ''}
+        ${item.id && getApiBase() ? `<button class="link-button" data-action="order-detail" data-id="${escapeHTML(item.id)}">Open order ${icon('arrow', 15)}</button>` : ''}
+      </div>
+    </details>`;
+  }).join('')}</div>`;
 }
 
 function transactionRows(rows) {
@@ -912,7 +935,12 @@ function apiDate(value) {
 function mapOrders(rows) {
   return rows.map((item) => {
     const lineItems = Array.isArray(item.items) ? item.items : [];
-    const names = lineItems.map((line) => line.product?.name || line.productNameSnapshot || line.productName || line.productId).filter(Boolean);
+    const lines = lineItems.map(line => ({
+      name: line.productNameSnapshot || line.product?.name || line.productName || line.productId || 'Item',
+      quantity: line.quantity ?? 1,
+      total: line.lineTotal,
+    }));
+    const names = lines.map(line => line.name);
     const categories = lineItems.map((line) => line.product?.category?.slug || line.categorySlug || line.productCategorySlug).filter(Boolean);
     const numberType = categories.includes('virtual-numbers');
     const logType = categories.includes('logs');
@@ -922,8 +950,10 @@ function mapOrders(rows) {
       product: names.join(', ') || item.product || `Order ${item.orderReference || item.reference || item.id || ''}`.trim(),
       type: numberType ? 'Virtual Numbers' : logType ? 'Logs' : item.type || 'Service',
       date: apiDate(item.createdAt || item.date),
-      status: item.status || '—',
-      amount: item.total ?? item.amount ?? item.totalAmount ?? 0,
+      status: item.providerState || item.state || item.status || '—',
+      amount: item.total ?? item.amount ?? item.totalAmount,
+      fees: item.fees,
+      lines,
     };
   });
 }
@@ -980,8 +1010,20 @@ function ordersPage() {
   const mappedOrders = mapOrders(orders);
   const visibleOrders = activeFilter === 'All orders' ? mappedOrders : mappedOrders.filter((item) => item.type === activeFilter);
   const categoryMetadataMissing = getApiBase() && mappedOrders.some((item) => item.type === 'Service');
-  return accountShell('orders', `${pageHeading('ORDER HISTORY', 'My Orders', 'Track purchases and review their latest server-confirmed status.')}
-    <section class="panel"><div class="panel-head"><div><span class="eyebrow">YOUR PURCHASES</span><h2>Orders and purchase history</h2></div><span class="muted-caption">${visibleOrders.length} shown</span></div><div class="tabs" role="tablist">${filters.map((filter) => `<button class="tab-button ${filter === activeFilter ? 'active' : ''}" role="tab" aria-selected="${filter === activeFilter}" data-action="order-filter" data-filter="${filter}">${filter}</button>`).join('')}</div>${categoryMetadataMissing ? `<p class="muted-caption">The supplied Orders API returns product-name snapshots but not category labels. Category filters can only classify rows when the API provides category data.</p>` : ''}${orderRows(visibleOrders)}${getApiBase() ? '' : `<div class="preview-footnote">${icon('eye', 15)} All rows shown here are example preview data.</div>`}</section>`);
+  const waiting = getApiBase() && state.orders === null;
+  const content = waiting
+    ? `<p role="status">${state.authMessage ? 'Could not load your orders.' : 'Loading orders…'}</p>`
+    : orderRows(visibleOrders, activeFilter);
+  return accountShell('orders', `${pageHeading('ORDER HISTORY', 'My Orders', 'Tap an order to see its receipt.')}
+    <section class="panel ej-history">
+      <div class="ej-filters" role="group" aria-label="Filter orders">${filters.map(filter => {
+        const count = filter === 'All orders' ? mappedOrders.length : mappedOrders.filter(order => order.type === filter).length;
+        return `<button type="button" aria-pressed="${filter === activeFilter}" data-action="order-filter" data-filter="${filter}">${filter}${waiting ? '' : ` <small>${count}</small>`}</button>`;
+      }).join('')}</div>
+      ${categoryMetadataMissing ? '<p class="muted-caption">Uncategorised purchases appear under All orders.</p>' : ''}
+      ${content}
+      ${getApiBase() ? '' : '<div class="preview-footnote">Sample orders</div>'}
+    </section>`);
 }
 
 function orderDetailPage(id) {
@@ -994,7 +1036,7 @@ function orderDetailPage(id) {
   if (!order && state.authMessage) return accountShell('orders', `${pageHeading('ORDER DETAILS', 'Order unavailable', 'The server did not confirm this order for the current account.')}<div class="preview-notice" role="alert">${icon('warning', 17)}<span>${escapeHTML(state.authMessage)}</span><a data-link href="/orders">Back to orders</a></div>`);
   const deliveryModal = state.deliveryModalOpen ? `<div class="delivery-modal-backdrop" data-action="close-delivery-modal"><section class="delivery-modal" role="dialog" aria-modal="true" aria-labelledby="delivery-modal-title" aria-describedby="delivery-modal-description"><header class="delivery-modal-header"><div><span class="eyebrow">PRIVATE ORDER DELIVERY</span><h2 id="delivery-modal-title">Your purchased logs</h2></div><button class="delivery-modal-close" type="button" data-action="close-delivery-modal" aria-label="Close delivery details">${icon('x', 19)}</button></header><p id="delivery-modal-description" class="delivery-modal-intro">These details belong to your completed order. Keep them private.</p>${state.deliveryLoading ? `<div class="delivery-modal-state"><span class="delivery-spinner"></span><b>Retrieving your delivery…</b><small>Verifying your order with the server.</small></div>` : state.deliveryError ? `<div class="delivery-modal-error" role="alert"><b>Could not reveal delivery</b><p>${escapeHTML(state.deliveryError)}</p><button class="button button-outline button-small" data-action="reveal-delivery" data-id="${escapeHTML(id)}">Try again</button></div>` : `<div class="delivery-modal-content">${delivery?.lines?.length ? delivery.lines.map((line, index) => `<article class="delivery-line"><span class="delivery-line-label">${delivery.lines.length > 1 ? `LOG ${index + 1}` : 'DELIVERY DETAILS'}</span><pre>${escapeHTML(line)}</pre></article>`).join('') : '<div class="delivery-modal-state"><b>No delivery details returned</b><small>Please contact support if you believe this is an error.</small></div>'}</div>${delivery?.lines?.length ? `<footer class="delivery-modal-footer"><button class="button" data-action="copy-delivery">${icon('copy', 16)} Copy details</button><small>Details are kept in memory only and cleared when you leave this order or sign out.</small></footer>` : ''}`}</section></div>` : '';
   return accountShell('orders', `${pageHeading('ORDER DETAILS', 'Order details', 'Private order information is loaded only for the signed-in owner.')}
-    <section class="panel order-detail-panel"><div class="panel-head"><div><span class="eyebrow">PRIVATE ORDER</span><h2>${escapeHTML(title)}</h2></div><span class="status-pill ${String(status).toLowerCase()}">${escapeHTML(status)}</span></div>${order ? `<dl class="number-order-meta"><div><dt>Placed</dt><dd>${escapeHTML(apiDate(order.createdAt))}</dd></div><div><dt>Total</dt><dd>${formatAmount(order.total ?? order.amount ?? order.totalAmount ?? 0)}</dd></div><div><dt>Reference</dt><dd>${escapeHTML(order.orderReference || order.reference || order.id || id)}</dd></div></dl>${canReveal ? `<div class="empty-state"><span>${icon('shield', 24)}</span><b>Your delivery is ready</b><p>Reveal the logs you purchased in a secure window. Delivery details are not saved in your browser storage.</p><button class="button" data-action="reveal-delivery" data-id="${escapeHTML(id)}">${icon('eye', 16)} Reveal purchased logs</button></div>` : `<div class="empty-state"><span>${icon('clock', 24)}</span><b>Delivery is not available</b><p>${escapeHTML(order.providerState === 'RECONCILIATION' ? 'The supplier outcome is uncertain. Keep this order and wait for administrator reconciliation; do not place another order.' : 'Delivery can be revealed only after the server confirms completed fulfillment.')}</p>${order.providerState && !['COMPLETED', 'FAILED', 'REFUNDED', 'CANCELLED', 'CANCELED'].includes(String(order.providerState).toUpperCase()) ? `<button class="button button-outline" data-action="order-refresh" data-id="${escapeHTML(id)}">Refresh order status</button>` : ''}</div>`}<div class="detail-actions"><a class="button button-outline" href="/orders" data-link>Back to orders</a></div>` : `<div class="empty-state"><span>${icon('clock', 24)}</span><b>Loading order…</b><p>Requesting owner-only order data.</p></div>`}</section>${deliveryModal}`);
+    <section class="panel order-detail-panel"><div class="panel-head"><div><span class="eyebrow">PRIVATE ORDER</span><h2>${escapeHTML(title)}</h2></div><span class="status-pill ${String(status).toLowerCase()}">${escapeHTML(status)}</span></div>${order ? `<dl class="number-order-meta ej-facts"><div><dt>Placed</dt><dd>${escapeHTML(apiDate(order.createdAt))}</dd></div><div><dt>Total</dt><dd>${formatAmount(order.total ?? order.amount ?? order.totalAmount ?? 0)}</dd></div><div><dt>Reference</dt><dd>${escapeHTML(order.orderReference || order.reference || order.id || id)}</dd></div></dl>${canReveal ? `<div class="empty-state"><span>${icon('shield', 24)}</span><b>Your delivery is ready</b><p>Reveal the logs you purchased in a secure window. Delivery details are not saved in your browser storage.</p><button class="button" data-action="reveal-delivery" data-id="${escapeHTML(id)}">${icon('eye', 16)} Reveal purchased logs</button></div>` : `<div class="empty-state"><span>${icon('clock', 24)}</span><b>Delivery is not available</b><p>${escapeHTML(order.providerState === 'RECONCILIATION' ? 'The supplier outcome is uncertain. Keep this order and wait for administrator reconciliation; do not place another order.' : 'Delivery can be revealed only after the server confirms completed fulfillment.')}</p>${order.providerState && !['COMPLETED', 'FAILED', 'REFUNDED', 'CANCELLED', 'CANCELED'].includes(String(order.providerState).toUpperCase()) ? `<button class="button button-outline" data-action="order-refresh" data-id="${escapeHTML(id)}">Refresh order status</button>` : ''}</div>`}<div class="detail-actions"><a class="button button-outline" href="/orders" data-link>Back to orders</a></div>` : `<div class="empty-state"><span>${icon('clock', 24)}</span><b>Loading order…</b><p>Requesting owner-only order data.</p></div>`}</section>${deliveryModal}`);
 }
 
 function numbersPage() { return renderNumbersPage({ state, pageHeading, accountShell, icon }); }
@@ -1939,6 +1981,7 @@ function bindEvents() {
     if (action === 'order-filter') {
       state.orderFilter = control.dataset.filter || 'All orders';
       render();
+      app.querySelector('.ej-filters [aria-pressed="true"]')?.focus({ preventScroll: true });
     }
     if (action === 'filter-transactions') { state.txFilterOpen = !state.txFilterOpen; render(); }
     if (action === 'tx-filter') { state.txFilter = control.dataset.filter || 'All'; render(); }
