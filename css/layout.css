@@ -265,3 +265,24 @@
   .ej-settings .form-two-col { grid-template-columns:minmax(0,1fr); }
   .ej-settings .form-end button { width:100%; min-height:46px; }
 }
+
+/* Local order feedback stays inside the incoming message panel. */
+.ej-incoming {
+  min-width:0; padding:var(--space-4); overflow-wrap:anywhere;
+  border:1px solid var(--border); border-radius:var(--radius-lg);
+  background:var(--surface-soft);
+}
+.ej-incoming-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.ej-incoming-head h3 { font-size:16px; margin:0; }
+.ej-sms-note { font-size:13px; line-height:1.5; margin:8px 0 0; color:var(--muted); }
+.ej-sms-spinner {
+  flex:none; width:20px; height:20px; border:2px solid var(--border);
+  border-top-color:var(--orange-dark); border-radius:50%;
+}
+.ej-incoming :is(.number-code-panel,.number-sms-list) { margin-top:12px; min-width:0; }
+.ej-incoming .number-sms-message p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.ej-incoming .number-code-panel { background:var(--white); border-color:var(--border); border-radius:var(--radius-md); }
+@media (prefers-reduced-motion:no-preference) {
+  .ej-sms-spinner { animation:ej-sms-spin .85s linear infinite; }
+  @keyframes ej-sms-spin { to { transform:rotate(1turn); } }
+}

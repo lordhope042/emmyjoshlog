@@ -57,6 +57,7 @@ const state = {
   numberOrder: null,
   numberLoading: false,
   numberOrderLoading: false,
+  numberUpdatesPaused: false,
   numberRequest: null,
   numberOrderRefreshing: false,
   numberError: '',
@@ -209,7 +210,7 @@ function startSessionMonitor() {
   sessionCheckTimer = window.setInterval(async () => {
     if (!state.user || document.visibilityState === 'hidden' || sessionCheckPending) return;
     sessionCheckPending = true;
-    try { await api.me(); }
+    try { await api.me({ quiet: true }); }
     catch { /* 401 triggers the centralized expiry handler; transient failures stay quiet */ }
     finally { sessionCheckPending = false; }
   }, 60_000);
@@ -1240,6 +1241,7 @@ function render() {
   const route = window.location.pathname.replace(/\/$/, '') || '/';
   if (!route.startsWith('/numbers/orders/')) {
     state.numberRequest = null;
+    state.numberUpdatesPaused = false;
     state.numberOrderLoading = false;
   }
   const PROTECTED_ROUTES = ['/dashboard', '/wallet', '/orders', '/numbers', '/transactions', '/profile', '/notifications'];
@@ -1368,7 +1370,7 @@ async function loadSupplierQuotes() {
 }
 
 function clearPrivateCaches() {
-  state.numberRequest = null; state.numberOrderLoading = false;
+  state.numberRequest = null; state.numberUpdatesPaused = false; state.numberOrderLoading = false;
   state.accountChecked = false; state.walletStatus = ''; state.walletBusy = false;
   stopSessionMonitor();
   state.loaded = {};
@@ -1430,7 +1432,7 @@ document.addEventListener('visibilitychange', () => {
   // Re-check the session only after a real absence, and never stack checks.
   if (away > 30_000 && state.user && !sessionCheckPending) {
     sessionCheckPending = true;
-    api.me().catch(() => {}).finally(() => { sessionCheckPending = false; });
+    api.me({ quiet: true }).catch(() => {}).finally(() => { sessionCheckPending = false; });
   }
 });
 
@@ -1640,7 +1642,7 @@ function numberOrderStatus(order) { return String(order?.state || order?.status 
 function numberOrderSignature(order) {
   const session = order?.session || {};
   const messages = Array.isArray(session.messages) ? session.messages : [];
-  return JSON.stringify([numberOrderStatus(order), session.phone || session.number || '', session.code || '', session.status || '', messages.map((m) => m?.code || m?.text || m?.body || ''), order?.canFinish, order?.canCancel, order?.statusCheck]);
+  return JSON.stringify([numberOrderStatus(order), session.phone || session.number || '', session.code || '', session.status || '', messages.map(m => [m?.code, m?.text ?? m?.body, m?.sender, m?.createdAt ?? m?.date]), order?.canFinish, order?.canCancel, order?.statusCheck]);
 }
 
 function numberOrderRouteId() {
@@ -1657,7 +1659,7 @@ function stopNumberPolling() {
 function syncNumberPolling() {
   const id = numberOrderRouteId();
   const order = state.numberOrder;
-  const live = Boolean(id && state.user && getApiBase() && order && !state.numberOrderLoading && !NUMBER_ORDER_ENDED.includes(numberOrderStatus(order)));
+  const live = Boolean(id && state.user && getApiBase() && order && !state.numberUpdatesPaused && !state.numberOrderLoading && !NUMBER_ORDER_ENDED.includes(numberOrderStatus(order)));
   if (!live) { stopNumberPolling(); return; }
   if (numberPollTimer && numberPollId === id) return;
   stopNumberPolling();
@@ -1676,23 +1678,26 @@ async function refreshNumberOrder(id, { silent = false } = {}) {
   let needsRender = !silent;
   if (!silent) { state.numberOrderRefreshing = true; state.numberError = ''; render(); }
   const before = state.numberOrder;
+  const current = () => numberOrderRouteId() === id && state.numberOrder === before && state.user;
   try {
     const result = await api.numberOrder(id);
-    if (numberOrderRouteId() !== id) return;
+    if (!current()) return;
     const next = result.order || result;
+    state.numberUpdatesPaused = false;
     numberPollFailures = 0;
     const changed = numberOrderSignature(before) !== numberOrderSignature(next);
-    const beforeCount = before?.session?.messages?.length || 0;
-    const afterCount = next?.session?.messages?.length || 0;
-    const gotCode = Boolean(next?.session?.code) && !before?.session?.code;
     state.numberOrder = { ...next, orderId: next?.orderId ?? before?.orderId };
     state.numberError = '';
     if (changed) needsRender = true;
-    if (gotCode || afterCount > beforeCount) toast(gotCode ? 'Verification code received.' : 'New SMS received.', 'success');
   } catch (error) {
+    if (!current()) return;
     numberPollFailures += 1;
     if (!silent) { state.numberError = [401, 403].includes(error.status) ? 'This number order is not available to the signed-in account.' : error.message || 'Number order status is unavailable.'; needsRender = true; }
-    if (silent && numberPollFailures >= 3) stopNumberPolling();
+    if (numberPollFailures >= 3) {
+      state.numberUpdatesPaused = true;
+      stopNumberPolling();
+      needsRender = true;
+    }
   } finally {
     numberRefreshInFlight = false;
     if (!silent) state.numberOrderRefreshing = false;
@@ -1705,6 +1710,7 @@ async function loadNumberOrder(id) {
   // A render while loading or after failure must not schedule this request again.
   const request = { id };
   state.numberRequest = request;
+  state.numberUpdatesPaused = false;
   const current = () => state.numberRequest === request && numberOrderRouteId() === id;
   state.numberOrderLoading = true; state.numberError = ''; state.numberOrder = null; render();
   try {

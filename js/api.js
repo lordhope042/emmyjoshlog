@@ -105,11 +105,13 @@ export function invalidateCsrf() {
 export function clearIdempotencyKeys() { logicalIdempotency.clear(); }
 
 async function rawRequest(path, options = {}) {
-  const base = options.baseOverride || getApiBase();
+  const { quiet, loadingLabel, baseOverride, ...fetchOptions } = options;
+  const base = baseOverride || getApiBase();
   if (!base) throw new ApiError('This service is temporarily unavailable.', 0, 'NOT_CONFIGURED');
   const headers = new Headers(options.headers || {});
   if (options.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  const end = beginLoading(options.loadingLabel || 'Loading verified data…');
+  // Quiet reads have local feedback and must not touch the global loading counter.
+  const end = quiet ? null : beginLoading(loadingLabel || 'Loading verified data…');
   const generation = authGeneration;
   const controller = new AbortController();
   activeRequests.add(controller);
@@ -118,7 +120,7 @@ async function rawRequest(path, options = {}) {
     let response;
     try {
       response = await fetch(`${base}${path}`, {
-        ...options,
+        ...fetchOptions,
         headers,
         signal: controller.signal,
         credentials: 'include',
@@ -148,7 +150,7 @@ async function rawRequest(path, options = {}) {
       throw wrapped;
     }
     return payload;
-  } finally { clearTimeout(timeout); activeRequests.delete(controller); end(); }
+  } finally { clearTimeout(timeout); activeRequests.delete(controller); end?.(); }
 }
 
 async function csrfToken() {
@@ -247,7 +249,7 @@ export const api = {
   register(data) { return authenticate('/auth/register', data); },
   login(data) { return authenticate('/auth/login', data); },
   async logout() { resetAuthContext(); try { return await request('/auth/logout', { method: 'POST', body: {} }); } finally { invalidateCsrf(); clearIdempotencyKeys(); } },
-  async me() { const result = await request('/auth/me'); setCustomerContext(result); return result; },
+  async me({ quiet = false } = {}) { const result = await request('/auth/me', { quiet }); setCustomerContext(result); return result; },
   profile() { return request('/users/me'); },
   updateProfile(data) { return request('/users/me', { method: 'PATCH', body: data }); },
   updatePassword(data) { return request('/users/me/password', { method: 'PATCH', body: data }); },
@@ -300,7 +302,7 @@ export const api = {
       return result;
     });
   },
-  numberOrder(id) { return request(`/providers/numbers/orders/${encoded(id)}`); },
+  numberOrder(id) { return request(`/providers/numbers/orders/${encoded(id)}`, { quiet: true }); },
   finishNumberOrder(id) { return request(`/providers/numbers/orders/${encoded(id)}/finish`, { method: 'POST', body: {} }); },
   cancelNumberOrder(id) { return request(`/providers/numbers/orders/${encoded(id)}/cancel`, { method: 'POST', body: {} }); },
   adminSummary() { return request('/admin/summary'); },
