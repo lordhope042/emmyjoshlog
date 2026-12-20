@@ -1441,3 +1441,61 @@ to {
     content:attr(data-caption); display:block; margin-bottom:4px; color:var(--ej-muted); font-size:11px;
   }
 }
+
+/* Compact workspace and contextual help */
+.ej-admin-shell .ej-admin-sidebar { overflow-y:auto; height:100dvh; }
+.ej-admin-shell .ej-admin-nav { gap:2px; }
+.ej-admin-nav .ej-admin-sidebar-kicker { margin:12px 0 4px; }
+.ej-admin-content .ej-admin-page-head { margin-bottom:16px; gap:10px; }
+.ej-admin-content .ej-admin-page-head h1 { font-size:clamp(21px,2vw,27px); }
+.ej-admin-content .ej-admin-page-head p { font-size:13px; margin:4px 0 0; }
+.ej-work-guide { margin-bottom:12px; font-size:13px; }
+.ej-work-guide summary,.ej-product-removal summary { width:fit-content; cursor:pointer; padding:10px 0; font-weight:650; }
+.ej-guide-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr)); gap:8px; }
+.ej-guide-links a { display:grid; gap:4px; align-content:start; padding:12px; border:1px solid var(--ej-border,#eadfd6); border-radius:12px; color:inherit; }
+.ej-guide-links a:hover,.ej-guide-links a:focus-visible { border-color:#e37835; }
+.ej-guide-links span,.ej-product-removal p,.ej-admin-product-form label small { font-size:12px; line-height:1.45; color:var(--ej-muted,#70645e); font-weight:400; }
+.ej-catalog-tools { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; padding:0 16px 12px; }
+.ej-catalog-tools :is(input,select) { min-width:0; width:100%; min-height:42px; border:1px solid var(--ej-border,#dfd7d0); border-radius:10px; padding:8px; font:inherit; font-size:14px; background:var(--ej-panel,#fff); color:inherit; }
+[data-catalog-empty] { padding:0 16px; }
+.ej-catalog-table tbody tr[hidden],[data-catalog-empty][hidden] { display:none; }
+.ej-product-removal { margin-top:8px; border-top:1px solid var(--ej-border,#eadfd6); font-size:13px; }
+.ej-product-removal button { margin:4px 16px 0 0; min-height:44px; }
+.ej-admin-drawer .ej-admin-product-form { gap:12px; }
+.ej-admin-drawer .ej-admin-product-form textarea { min-height:72px; }
+.ej-social-wizard .ej-social-group-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:8px; }
+.ej-social-wizard .ej-social-group-card { min-height:56px; gap:8px; padding:8px; border-radius:11px; }
+.ej-social-wizard .ej-social-group-card .ej-admin-art { width:54px; flex:0 0 54px; }
+.ej-social-wizard .ej-social-card-copy small { display:none; }
+.ej-social-wizard .ej-social-section { gap:9px; padding:13px 0; }
+.ej-social-wizard .ej-social-section-heading h3 { font-size:16px; }
+.ej-social-wizard .ej-social-choice-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr)); gap:6px; }
+.ej-social-wizard .ej-social-choice { min-width:0; padding:7px; gap:6px; min-height:44px; overflow-wrap:anywhere; }
+@media(max-width:700px) {
+  .ej-admin-shell .ej-admin-content { padding:12px; }
+  .ej-admin-content .ej-admin-page-head .ej-admin-eyebrow,.ej-social-wizard .ej-social-card-arrow { display:none; }
+  .ej-social-wizard.ej-admin-drawer { padding:14px 12px calc(18px + env(safe-area-inset-bottom,0px)); }
+  .ej-social-wizard .ej-social-group-card { padding:6px; gap:6px; min-height:54px; }
+  .ej-social-wizard .ej-social-group-card .ej-admin-art { width:39px; flex-basis:39px; }
+  .ej-social-wizard .ej-social-card-copy b { font-size:12px; line-height:1.25; }
+  .ej-social-wizard .ej-social-wizard-top h2 { font-size:20px; }
+  .ej-social-wizard .ej-social-choice-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ej-social-wizard .ej-social-choice span { min-width:0; font-size:12px; line-height:1.3; }
+  .ej-catalog-tools { padding:0 10px 10px; grid-template-columns:minmax(0,1fr) minmax(0,40%); }
+  .ej-catalog-tools :is(input,select) { font-size:16px; }
+  .ej-catalog-table tbody tr { gap:7px; padding:11px; border-radius:12px; }
+  .ej-catalog-table .ej-notif-actions button { min-height:42px; width:100%; }
+}
+@media(max-width:350px) {
+  .ej-social-wizard .ej-social-group-card .ej-admin-art { width:30px; flex-basis:30px; }
+  .ej-catalog-tools { grid-template-columns:1fr; }
+}
+
+/* Form field styles should not stretch checkboxes into full-size text inputs. */
+.ej-social-wizard .ej-admin-form label.ej-social-choice { display:flex; align-items:center; font-size:12px; }
+.ej-social-wizard .ej-admin-form input:is([type="checkbox"],[type="radio"]) {
+  flex:0 0 17px; width:17px; height:17px; min-height:17px; padding:0; margin:0;
+}
+.ej-admin-drawer :is(.ej-admin-product-form,.ej-social-form) label { font-size:12px; }
+.ej-admin-drawer :is(.ej-admin-product-form,.ej-social-form) :is(input,select,textarea) { min-inline-size:0; }
+.ej-admin-drawer .ej-art-preview .ej-admin-art { width:78px; }
