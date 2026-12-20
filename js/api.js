@@ -175,6 +175,10 @@ async function request(path, options = {}, retry = true) {
   const method = String(options.method || 'GET').toUpperCase();
   const write = !['GET', 'HEAD', 'OPTIONS'].includes(method);
   const headers = new Headers(options.headers || {});
+  // A public preview cannot submit orders, including while sign-in is still pending.
+  if (write && ['/orders', '/providers/logs/orders', '/providers/numbers/orders'].includes(path) && !currentCustomerId) {
+    throw new ApiError('Please sign in to continue.', 401, 'AUTH_REQUIRED');
+  }
   if (write) {
     const token = await csrfToken();
     if (requestGeneration !== authGeneration) throw new ApiError('The account session changed before this request was sent.', 0, 'SESSION_CHANGED');

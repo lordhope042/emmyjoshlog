@@ -632,6 +632,9 @@ function userTopbar() {
 }
 
 function accountShell(active, content) {
+  if (active === 'marketplace' && (!state.user?.id || state.signedOut)) {
+    return `<div class="site-public">${publicHeader()}<main class="app-content ej-preview">${content}</main></div><div class="toast-slot" aria-live="polite"></div>`;
+  }
   return `<div class="app-shell">${sidebar(active)}<div class="app-main">${userTopbar()}<main class="app-content">${previewNotice()}${content}</main></div>${accountTabs(active, icon)}</div><div class="toast-slot" aria-live="polite"></div>`;
 }
 
@@ -700,10 +703,14 @@ function productPage(id) {
   const examplePrice = getApiBase() || product.customLog ? '' : '<del>Example</del>';
   const purchaseDisabled = (ownId && product.checkoutEnabled !== true) || product.available === false || product.name === 'Loading product…' ? 'disabled aria-disabled="true"' : '';
   const detailArtwork = productSymbol(product, 74);
-  const checkoutNote = product.customLog ? '' : 'A purchase is only recorded after we confirm the price, availability and wallet balance.';
+  // Public pages expose account navigation only. No order or quantity is queued.
+  const actions = !state.user?.id || state.signedOut || !getApiBase()
+    ? `<div class="detail-actions ej-guest-actions"><a class="button" data-link href="/login">Sign in</a><a class="button button-outline" data-link href="/register">Create account</a>`
+    : `<div class="detail-quantity"><span>Quantity</span><button class="quantity-button" data-action="quantity-minus" aria-label="Decrease quantity">−</button><input id="quantity" value="${product.minQty || 1}" type="number" min="${product.minQty || 1}" max="${product.maxQty || 10}" aria-label="Quantity"><button class="quantity-button" data-action="quantity-plus" aria-label="Increase quantity">+</button></div><div class="detail-actions"><button class="button" data-action="purchase" data-product="${escapeHTML(product.id)}" ${purchaseDisabled}>${icon('bag', 18)} ${ownId && product.checkoutEnabled !== true ? 'Checkout unavailable' : 'Continue to purchase'}</button>`;
+  const checkoutNote = !state.user?.id || product.customLog ? '' : 'A purchase is only recorded after we confirm the price, availability and wallet balance.';
   const serviceTerms = product.customLog ? (product.terms || 'Ask the administrator for product-specific terms before purchasing.') : 'Confirm eligibility, delivery timing, and applicable refund or cancellation rules before use. Preview content is illustrative and does not confirm availability.';
   return accountShell('marketplace', `${pageHeading('MARKETPLACE / PRODUCT', 'Product details', 'Review the product information and terms before continuing.')}
-    <div class="product-detail-grid"><article class="product-detail-art ${product.icon === 'phone' ? 'phone-art' : ''}"><span>${detailArtwork}</span><small>${escapeHTML(category)}</small></article><section class="product-detail-copy"><div class="breadcrumb"><a data-link href="/marketplace">Marketplace</a><span>/</span><span>${escapeHTML(category)}</span></div><span class="product-category">${escapeHTML(category)}</span><h2>${escapeHTML(product.name)}</h2>${rating ? `<div class="detail-rating">${rating}</div>` : ''}<div class="detail-price">${formatAmount(product.price)} ${examplePrice}${priceNote ? `<span>${priceNote}</span>` : ''}</div><p class="detail-description">${escapeHTML(product.description || 'Review service terms before continuing.')}</p><div class="detail-benefits"><span>${icon('check', 17)} ${escapeHTML(availability)}</span><span>${icon('check', 17)} Clear delivery information</span></div><div class="detail-quantity"><span>Quantity</span><button class="quantity-button" data-action="quantity-minus" aria-label="Decrease quantity">−</button><input id="quantity" value="${product.minQty || 1}" type="number" min="${product.minQty || 1}" max="${product.maxQty || 10}" aria-label="Quantity"><button class="quantity-button" data-action="quantity-plus" aria-label="Increase quantity">+</button></div><div class="detail-actions"><button class="button" data-action="purchase" data-product="${escapeHTML(product.id)}" ${purchaseDisabled}>${icon('bag', 18)} ${ownId && product.checkoutEnabled !== true ? 'Checkout unavailable' : 'Continue to purchase'}</button><a data-link class="button button-outline" href="/marketplace">Back to marketplace</a></div>${checkoutNote ? `<p class="safe-note">${icon('shield', 16)} ${escapeHTML(checkoutNote)}</p>` : ''}</section></div>
+    <div class="product-detail-grid"><article class="product-detail-art ${product.icon === 'phone' ? 'phone-art' : ''}"><span>${detailArtwork}</span><small>${escapeHTML(category)}</small></article><section class="product-detail-copy"><div class="breadcrumb"><a data-link href="/marketplace">Marketplace</a><span>/</span><span>${escapeHTML(category)}</span></div><span class="product-category">${escapeHTML(category)}</span><h2>${escapeHTML(product.name)}</h2>${rating ? `<div class="detail-rating">${rating}</div>` : ''}<div class="detail-price">${formatAmount(product.price)} ${examplePrice}${priceNote ? `<span>${priceNote}</span>` : ''}</div><p class="detail-description">${escapeHTML(product.description || 'Review service terms before continuing.')}</p><div class="detail-benefits"><span>${icon('check', 17)} ${escapeHTML(availability)}</span><span>${icon('check', 17)} Clear delivery information</span></div>${actions}<a data-link class="button button-outline" href="/marketplace">Back to marketplace</a></div>${checkoutNote ? `<p class="safe-note">${icon('shield', 16)} ${escapeHTML(checkoutNote)}</p>` : ''}</section></div>
     <section class="panel info-panel"><div><span class="eyebrow">SERVICE INFORMATION</span><h2>Before you continue</h2><p>${escapeHTML(serviceTerms)}</p></div><a data-link class="text-link" href="/support">Ask support ${icon('arrow', 15)}</a></section>`);
 }
 
@@ -1245,7 +1252,7 @@ function render() {
     state.numberOrderLoading = false;
   }
   const PROTECTED_ROUTES = ['/dashboard', '/wallet', '/orders', '/numbers', '/transactions', '/profile', '/notifications'];
-  if (!state.user && (PROTECTED_ROUTES.includes(route) || route.startsWith('/orders/') || route.startsWith('/numbers/orders/'))) {
+  if (!state.user?.id && (PROTECTED_ROUTES.includes(route) || route.startsWith('/orders/') || route.startsWith('/numbers/orders/'))) {
     state.authMessage = state.authMessage || 'Please sign in to continue.';
     history.replaceState({}, '', `/login?next=${encodeURIComponent(route + window.location.search)}`);
     return render();
@@ -1856,6 +1863,11 @@ function bindEvents() {
 
   app.querySelectorAll('[data-action]').forEach((control) => control.addEventListener('click', async (event) => {
     const action = control.dataset.action;
+    if (['purchase', 'purchase-supplier-logs', 'number-order'].includes(action) &&
+        (!state.user?.id || !getApiBase() || state.signedOut)) {
+      toast('Sign in to access your account.', 'info');
+      return;
+    }
     if (action === 'refresh-supplier-logs') { state.supplierLoaded = false; void loadSupplierQuotes(); return; }
     if (action === 'purchase-supplier-logs') {
       const quote = state.supplierQuotes.find(item => item.id === control.dataset.quote);
@@ -1882,7 +1894,7 @@ function bindEvents() {
     if (action === 'logout') {
       const hadSession = Boolean(state.user);
       clearPrivateCaches(); state.user = null; state.profile = null; state.signedOut = true;
-      state.authMessage = 'You have signed out. Sign in again to continue.';
+      state.authMessage = '';
       navigate('/login');
       let serverEnded = !getApiBase() || !hadSession;
       if (getApiBase() && hadSession) { try { await api.logout(); serverEnded = true; } catch { /* local private state is cleared, but never claim server revocation */ } }

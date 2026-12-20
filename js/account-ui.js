@@ -20,7 +20,7 @@ export function balanceCard(value, format, hidden, caption, pending = false) {
 export function accountTabs(active, icon) {
   const tabs = [
     ['dashboard', 'Home', 'home'], ['wallet', 'Wallet', 'wallet'],
-    ['transactions', 'History', 'arrows'], ['notifications', 'Alerts', 'bell'],
+    ['orders', 'Orders', 'bag'], ['transactions', 'History', 'arrows'],
     ['profile', 'Profile', 'user'],
   ];
   return `<nav class="bottom-tabbar" aria-label="Account shortcuts">${tabs.map(([key, label, glyph]) =>
