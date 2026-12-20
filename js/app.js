@@ -1,4 +1,4 @@
-import { balanceCard, accountTabs, bindPasswords, hasBalance } from './account-ui.js';
+import { balanceCard, accountTabs, mobileMarketNav, bindPasswords, hasBalance } from './account-ui.js';
 import './theme.js';
 import './motion.js';
 import { api, ApiError, getApiBase } from './api.js';
@@ -635,7 +635,11 @@ function accountShell(active, content) {
   if (active === 'marketplace' && (!state.user?.id || state.signedOut)) {
     return `<div class="site-public">${publicHeader()}<main class="app-content ej-preview">${content}</main></div><div class="toast-slot" aria-live="polite"></div>`;
   }
-  return `<div class="app-shell">${sidebar(active)}<div class="app-main">${userTopbar()}<main class="app-content">${previewNotice()}${content}</main></div>${accountTabs(active, icon)}</div><div class="toast-slot" aria-live="polite"></div>`;
+  const path = window.location.pathname.replace(/\/$/, '');
+  const shortcuts = active === 'wallet'
+    ? `<a data-link class="ej-history-shortcut" href="/transactions">${icon('arrows', 18)} Transaction history ${icon('arrow', 16)}</a>`
+    : mobileMarketNav(path, window.location.search, icon);
+  return `<div class="app-shell">${sidebar(active)}<div class="app-main">${userTopbar()}<main class="app-content">${previewNotice()}${shortcuts}${content}</main></div>${accountTabs(active, icon)}</div><div class="toast-slot" aria-live="polite"></div>`;
 }
 
 function metricCard(glyph, label, value, helper, tone = '') {

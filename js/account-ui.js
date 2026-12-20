@@ -20,11 +20,12 @@ export function balanceCard(value, format, hidden, caption, pending = false) {
 export function accountTabs(active, icon) {
   const tabs = [
     ['dashboard', 'Home', 'home'], ['wallet', 'Wallet', 'wallet'],
-    ['orders', 'Orders', 'bag'], ['transactions', 'History', 'arrows'],
+    ['marketplace', 'Market', 'grid'], ['orders', 'Orders', 'bag'],
     ['profile', 'Profile', 'user'],
   ];
+  const current = active === 'numbers' ? 'marketplace' : active === 'transactions' ? 'wallet' : active;
   return `<nav class="bottom-tabbar" aria-label="Account shortcuts">${tabs.map(([key, label, glyph]) =>
-    `<a data-link href="/${key}" ${key === active ? 'class="active" aria-current="page"' : ''}>${icon(glyph, 19)}${label}</a>`
+    `<a data-link href="/${key}" ${key === 'marketplace' ? 'aria-label="Marketplace" ' : ''}${key === current ? 'class="active" aria-current="page"' : ''}>${icon(glyph, 19)}${label}</a>`
   ).join('')}</nav>`;
 }
 
@@ -50,4 +51,21 @@ export function bindPasswords(root) {
       button.setAttribute('aria-label', button.textContent + ' ' + field.labels[0].textContent.trim());
     });
   }
+}
+
+// The mobile categories share the existing pages and browser history.
+export function mobileMarketNav(path, search, icon) {
+  if (path !== '/marketplace' && path !== '/numbers') return '';
+  const category = new URLSearchParams(search).get('category');
+  const current = path === '/numbers' ? 'virtual-numbers' : category || 'all';
+  const sections = [
+    ['all', 'All', '/marketplace', 'grid'],
+    ['logs', 'Logs', '/marketplace?category=logs', 'file'],
+    ['virtual-numbers', 'Virtual Numbers', '/numbers', 'phone'],
+  ];
+  return `<nav class="ej-market-switch" aria-label="Marketplace categories">
+    ${sections.map(([key, label, href, glyph]) =>
+      `<a data-link href="${href}" ${key === current ? 'aria-current="page"' : ''}>${icon(glyph, 16)}${label}</a>`
+    ).join('')}
+  </nav>`;
 }
