@@ -1,7 +1,49 @@
 /* Emmyjosh layout refresh. Layout only: every colour comes from the existing tokens in style.css,
    so the brand palette is unchanged. Loaded after design-system.css. */
 
-:root { --content-max: 1180px; --sidebar-w: 248px; }
+:root {
+  --content-max:1180px; --sidebar-w:248px;
+  --orange-dark:#b74806; --orange-soft:#fff0e2; --muted:#736357; --border:#eadfd6;
+  --font-body:var(--ej-font,system-ui); --font-display:var(--ej-display,system-ui);
+  --accent-ink:#933700; --surface-soft:#fcf8f4;
+  --ok-bg:#e0f6ea; --ok-text:#146441; --hold-bg:#fff1d7; --hold-text:#834108;
+  --closed-bg:#ffebea; --closed-text:#833b39;
+}
+:is(.site-public,.app-shell) :is(.panel,.metric-card,.product-card,.wallet-balance-card,.policy-panel,.transaction-list) {
+  min-width:0; border-radius:var(--radius-lg); border-color:var(--border);
+}
+:is(.site-public,.app-shell) :is(.button,.icon-button,.chip,.tab-button,.ej-filters button,.quick-link) {
+  border-radius:var(--radius-md);
+}
+:is(.site-public,.app-shell) .button:not(.button-outline,.button-light,.button-danger,.danger,:disabled) {
+  background:var(--brown); color:var(--white); border-color:var(--brown); box-shadow:none;
+}
+:is(.site-public,.app-shell) :is(.button-outline,.chip,.tab-button) { border-color:var(--border); }
+:is(.site-public,.app-shell) :is(.chip.active,.tab-button.active,.ej-filters [aria-pressed=true]) {
+  background:var(--brown); color:var(--white); border-color:var(--brown);
+}
+:is(.site-public,.app-shell) :is(.panel-head,.detail-actions,.account-actions,.number-order-heading,.tabs) {
+  flex-wrap:wrap; min-width:0; gap:var(--space-2);
+}
+:is(.site-public,.app-shell) :is(.panel-head,.number-order-heading,.transaction-row,.detail-actions) > * {
+  min-width:0; overflow-wrap:anywhere;
+}
+.app-content .transaction-row,.data-table :is(th,td) { border-color:var(--border); }
+.app-content :is(.transaction-copy,.transaction-amount) { white-space:normal; overflow-wrap:anywhere; }
+.app-content :is(.data-table,.table-wrap) { width:100%; max-width:100%; }
+.app-content .table-wrap { overflow:auto; border-radius:var(--radius-md); }
+.app-content .table-wrap .data-table { display:table; white-space:normal; }
+.data-table :is(th,td) { padding:var(--space-3); font-size:12px; overflow-wrap:anywhere; }
+.app-content .status-pill,.ej-orders .ej-state {
+  font-size:var(--text-xs); border-radius:var(--radius-pill); padding:4px 9px;
+  background:var(--hold-bg); color:var(--hold-text); border:none;
+}
+.app-content .status-pill:is(.completed,.finished,.successful,.received),.ej-orders .ej-state.complete {
+  background:var(--ok-bg); color:var(--ok-text);
+}
+.app-content .status-pill:is(.cancelled,.canceled,.failed,.expired,.refunded),.ej-orders .ej-state.closed {
+  background:var(--closed-bg); color:var(--closed-text);
+}
 
 /* ---------- Public header: sticky bar, centred navigation ---------- */
 .public-header { position: sticky; top: 0; width: 100%; max-width: none; min-height: 72px; margin: 0; padding: 0 max(24px, calc((100% - 1160px) / 2)); border-bottom: 1px solid var(--border); background: rgba(255, 248, 239, .88); backdrop-filter: blur(14px); }
@@ -141,39 +183,59 @@
 
 /* Inline receipts adapt to the panel width, including on the dashboard. */
 .ej-orders,.ej-history { container-type:inline-size; min-width:0; }
-.ej-order + .ej-order { border-top:1px solid #ede6e0; }
+.ej-order + .ej-order { border-top:1px solid var(--border); }
 .ej-order summary {
   display:grid; grid-template-columns:36px minmax(0,1fr) auto auto 14px;
   align-items:center; gap:14px; cursor:pointer; padding:16px 4px; list-style:none;
 }
 .ej-order summary::-webkit-details-marker { display:none; }
-.ej-order-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:12px; background:#fff0e3; color:#9c3800; }
+.ej-order-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:12px; background:var(--orange-soft); color:var(--accent-ink); }
 .ej-product { display:grid; gap:4px; min-width:0; font-size:14px; overflow-wrap:anywhere; }
-.ej-product small,.ej-receipt dt { font-size:12px; color:#716155; }
-.ej-state { font-size:11px; font-weight:700; border-radius:12px; padding:4px 9px; color:#834108; background:#fff1d7; overflow-wrap:anywhere; max-width:16ch; }
-.ej-state.complete { color:#146441; background:#e0f6ea; }
-.ej-state.closed { color:#833b39; background:#ffebea; }
+.ej-product small,.ej-receipt dt { font-size:12px; color:var(--muted); }
+.ej-state { font-weight:700; overflow-wrap:anywhere; max-width:16ch; }
 .ej-total { font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .ej-chevron { width:8px; height:8px; border-right:2px solid #986748; border-bottom:2px solid #986748; transform:rotate(45deg); }
 .ej-order[open] .ej-chevron { transform:rotate(225deg); }
-.ej-receipt { background:#fcf8f4; border-radius:14px; margin-bottom:14px; padding:14px; font-size:13px; overflow-wrap:anywhere; }
+.ej-receipt { background:var(--surface-soft); border-radius:var(--radius-md); margin-bottom:14px; padding:14px; font-size:13px; overflow-wrap:anywhere; }
 .ej-receipt dl,.panel .ej-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr)); gap:12px; margin:0; }
 .panel .ej-facts { margin-bottom:14px; }
 .ej-facts > div,.order-detail-panel .panel-head > div { min-width:0; overflow-wrap:anywhere; }
 .ej-receipt dd { margin:3px 0 0; font-weight:700; }
-.ej-receipt ul { list-style:none; border-top:1px solid #eadfd6; margin:12px 0 0; padding:6px 0; }
+.ej-receipt ul { list-style:none; border-top:1px solid var(--border); margin:12px 0 0; padding:6px 0; }
 .ej-receipt li { display:flex; justify-content:space-between; gap:10px; padding:5px 0; }
 .ej-receipt .link-button { min-height:44px; display:inline-flex; align-items:center; gap:6px; color:#933700; }
 .ej-filters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
-.ej-filters button { min-height:44px; padding:6px 12px; font-size:13px; font-weight:700; border:1px solid #eadfd6; background:white; color:#593d2e; border-radius:12px; cursor:pointer; }
-.ej-filters [aria-pressed=true] { color:#fff; background:#572408; border-color:#572408; }
+.ej-filters button { min-height:44px; padding:6px 12px; font-size:13px; font-weight:700; border:1px solid var(--border); background:white; color:#593d2e; border-radius:12px; cursor:pointer; }
+
 @container (max-width:520px) {
   .ej-order summary { grid-template-columns:minmax(0,1fr) minmax(0,auto) 12px; gap:5px 10px; }
   .ej-order-icon { display:none; }
   .ej-product { grid-column:1; grid-row:1 / 3; }
-  .ej-total,.ej-state { grid-column:2; justify-self:end; max-width:clamp(85px,36cqi,155px); }
+  .ej-total,.ej-state { grid-column:2; justify-self:end; max-width:clamp(74px,36cqi,155px); }
   .ej-total { grid-row:1; font-size:13px; }
   .ej-state { grid-row:2; text-align:right; }
   .ej-chevron { grid-column:3; grid-row:1 / 3; }
   .ej-filters button { flex:1 1 0; min-width:0; font-size:12px; padding:5px; overflow-wrap:anywhere; }
+}
+
+.ej-receipt-foot { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; margin-top:10px; }
+.ej-receipt-foot > span { min-width:0; font-size:12px; color:var(--muted); }
+.ej-receipt .link-button { color:var(--accent-ink); }
+.ej-receipt dd,.ej-total,.transaction-amount { font-variant-numeric:tabular-nums; }
+.panel .ej-facts,.ej-receipt dl { grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr)); }
+.panel .ej-facts { border-radius:var(--radius-md); background:var(--surface-soft); border-color:var(--border); }
+.ej-order summary:focus-visible { outline-offset:-2px; border-radius:var(--radius-sm); }
+@media (prefers-reduced-motion:no-preference) {
+  .ej-chevron,.ej-filters button,.chip,.tab-button,.bottom-tabbar a {
+    transition:transform var(--dur) var(--ease),color var(--dur) var(--ease),background-color var(--dur) var(--ease);
+  }
+  .ej-order[open] .ej-receipt { animation:ej-receipt-in var(--dur) var(--ease); }
+  @keyframes ej-receipt-in { from { opacity:0; transform:translateY(-4px); } }
+}
+@media (max-width:600px) {
+  .app-content .panel { padding:var(--space-4); }
+  .app-content .product-grid { grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); }
+  .app-content .transaction-row { gap:var(--space-2); }
+  .ej-receipt { padding:var(--space-3); }
+  .ej-receipt-foot .link-button { margin-left:auto; }
 }
