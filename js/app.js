@@ -1,3 +1,4 @@
+import { platformArtwork } from './social-art.js';
 import { balanceCard, accountTabs, mobileMarketNav, bindPasswords, hasBalance } from './account-ui.js';
 import './theme.js';
 import './motion.js';
@@ -136,11 +137,7 @@ function logo(className = '') {
 // Match only known platform artwork. Keep number products and unknown listings on their own icon.
 function productPlatform(product) {
   if (product.icon === 'phone' || product.categorySlug === 'virtual-numbers' || product.category === 'Virtual Numbers') return '';
-  const raw = String(product.platform || '').trim().toLowerCase();
-  const name = raw || String(product.name || '').toLowerCase().match(/\b(instagram|tik\s?tok|facebook|twitter|telegram|you\s?tube|x(?=\s+logs?\b))\b/)?.[0] || '';
-  const slug = name.replace(/\s+/g, '');
-  if (slug === 'twitter') return 'x';
-  return ['instagram', 'tiktok', 'facebook', 'x', 'telegram', 'youtube'].includes(slug) ? slug : '';
+  return platformArtwork(product.platform, product.name);
 }
 
 function productSymbol(product, size = 38) {
