@@ -1,3 +1,4 @@
+import { balanceCard, accountTabs, bindPasswords, hasBalance } from './account-ui.js';
 import './theme.js';
 import './motion.js';
 import { api, ApiError, getApiBase, setApiBase } from './api.js';
@@ -20,6 +21,10 @@ const endInitialLoading = beginLoading('Preparing your marketplace…');
 const state = {
   user: null,
   authMessage: '',
+  balanceHidden: false,
+  walletStatus: '',
+  walletBusy: false,
+  accountChecked: false,
   orderFilter: 'All orders',
   apiConnected: false,
   apiMessage: '',
@@ -366,7 +371,10 @@ const LANDING_CSS = `
 @media (max-width:1000px){
   .lp-hero{grid-template-columns:1fr}
   .lp-hero-copy{padding:56px 24px 48px}
-  .lp-hero-art{min-height:560px}
+  .lp-hero{min-height:0}
+  .lp-hero-art{min-height:400px}
+  .lp-hero-art .lp-phone-layer{top:20px!important;scale:.86;transform-origin:top center}
+  .lp-hero-art .lp-float{animation:none}
   .lp-win{display:none}
   .lp-phone-layer{left:50%!important;margin-left:-113px}
   .lp-c7,.lp-c5{grid-column:span 12}
@@ -622,7 +630,7 @@ function userTopbar() {
 }
 
 function accountShell(active, content) {
-  return `<div class="app-shell">${sidebar(active)}<div class="app-main">${userTopbar()}<main class="app-content">${previewNotice()}${content}</main></div></div><div class="toast-slot" aria-live="polite"></div>`;
+  return `<div class="app-shell">${sidebar(active)}<div class="app-main">${userTopbar()}<main class="app-content">${previewNotice()}${content}</main></div>${accountTabs(active, icon)}</div><div class="toast-slot" aria-live="polite"></div>`;
 }
 
 function metricCard(glyph, label, value, helper, tone = '') {
@@ -631,16 +639,21 @@ function metricCard(glyph, label, value, helper, tone = '') {
 
 function dashboardPage() {
   const name = state.user?.fullName || (!state.signedOut && !getApiBase() ? sampleUser.fullName : '');
-  const greeting = name ? `Good to see you, ${escapeHTML(name.split(' ')[0])}. Here’s a quick look at your account.` : 'Sign in through the connected API to view your account summary.';
-  return accountShell('dashboard', `${pageHeading('CUSTOMER AREA', 'Dashboard', greeting)}
-    <section class="metrics-grid">
-      ${metricCard('bag', 'Total orders', state.dashboard?.totalOrders ?? (getApiBase() ? '—' : '2'), state.dashboard ? 'From your account' : (getApiBase() ? 'Sign in to load account data' : 'Example activity'), 'orange')}
-      ${metricCard('wallet', 'Wallet balance', state.dashboard ? formatAmount(state.dashboard.walletBalance) : (getApiBase() ? '—' : formatNaira(12500)), state.dashboard ? 'From your wallet' : (getApiBase() ? 'Awaiting authenticated API data' : 'Example amount only'), 'brown')}
-      ${metricCard('phone', 'Active numbers', state.dashboard?.activeNumbers ?? (getApiBase() ? '—' : '1'), state.dashboard ? 'From your number-provider orders' : 'Sign in to load account data', 'green')}
-      ${metricCard('bell', 'Unread notices', state.dashboard?.unreadNotifications ?? (getApiBase() ? '—' : '2'), state.dashboard ? 'From notifications' : (getApiBase() ? 'Sign in to load account data' : 'Example activity'), 'yellow')}
-    </section>
-    <section class="dashboard-feature"><div class="feature-copy"><span class="eyebrow light-eyebrow">EXPLORE OUR SERVICES</span><h2>Find a service<br>that fits your needs.</h2><p>Browse clear product details, availability, and terms before you decide.</p><a data-link href="/marketplace" class="button button-light">Browse marketplace ${icon('arrow', 16)}</a></div><div class="feature-visual">${icon('wallet', 56)}<span class="feature-orbit orbit-one"></span><span class="feature-orbit orbit-two"></span></div></section>
-    <section class="content-grid two-col"><article class="panel"><div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Recent orders</h2></div><a class="text-link" data-link href="/orders">View all ${icon('arrow', 14)}</a></div>${orderRows(state.dashboard ? mapOrders(state.dashboard.recentOrders || []) : (getApiBase() ? [] : sampleOrders.slice(0, 2)))}</article><article class="panel quick-panel"><div class="panel-head"><div><span class="eyebrow">QUICK ACCESS</span><h2>Your account</h2></div></div><a class="quick-link" data-link href="/wallet"><span>${icon('wallet', 19)}</span><b>Wallet &amp; deposits</b>${icon('arrow', 16)}</a><a class="quick-link" data-link href="/transactions"><span>${icon('arrows', 19)}</span><b>Transaction history</b>${icon('arrow', 16)}</a><a class="quick-link" data-link href="/profile"><span>${icon('user', 19)}</span><b>Profile &amp; settings</b>${icon('arrow', 16)}</a></article></section>`);
+  const greeting = name ? `Welcome back, ${escapeHTML(name.split(' ')[0])}.` : 'Your balance and recent activity.';
+  const amount = state.dashboard?.walletBalance ?? (getApiBase() ? null : 12500);
+  const caption = !getApiBase() ? 'Preview balance' : hasBalance(amount) ? 'Naira wallet' : state.authMessage || state.dashboard ? 'Balance unavailable' : 'Loading balance…';
+  return accountShell('dashboard', `${pageHeading('MY ACCOUNT', 'Dashboard', greeting)}
+    <div class="ej-summary">
+      ${balanceCard(amount, formatAmount, state.balanceHidden, caption)}
+      <article class="panel quick-panel"><div class="panel-head"><div><span class="eyebrow">QUICK ACCESS</span><h2>Your account</h2></div></div><a class="quick-link" data-link href="/wallet"><span>${icon('wallet', 19)}</span><b>Wallet &amp; deposits</b>${icon('arrow', 16)}</a><a class="quick-link" data-link href="/transactions"><span>${icon('arrows', 19)}</span><b>Transaction history</b>${icon('arrow', 16)}</a><a class="quick-link" data-link href="/profile"><span>${icon('user', 19)}</span><b>Profile &amp; settings</b>${icon('arrow', 16)}</a></article>
+    </div>
+    <section class="ej-recent"><article class="panel"><div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Recent orders</h2></div><a class="text-link" data-link href="/orders">View all ${icon('arrow', 14)}</a></div>${orderRows(state.dashboard ? mapOrders(state.dashboard.recentOrders || []) : (getApiBase() ? [] : sampleOrders.slice(0, 2)))}</article></section>
+    <section class="metrics-grid ej-stats" aria-label="Account overview">
+      ${metricCard('bag', 'Total orders', state.dashboard?.totalOrders ?? (getApiBase() ? '—' : '2'), state.dashboard ? 'From your account' : (getApiBase() ? 'Awaiting update' : 'Example activity'), 'orange')}
+      ${metricCard('phone', 'Active numbers', state.dashboard?.activeNumbers ?? (getApiBase() ? '—' : '1'), state.dashboard ? 'From your number-provider orders' : 'Awaiting update', 'green')}
+      ${metricCard('bell', 'Unread notices', state.dashboard?.unreadNotifications ?? (getApiBase() ? '—' : '2'), state.dashboard ? 'From notifications' : (getApiBase() ? 'Awaiting update' : 'Example activity'), 'yellow')}
+    </section>`);
+
 }
 
 function marketplacePage() {
@@ -798,11 +811,18 @@ function heroArt() {
 function authPage(kind) {
   ensureAuthStyles();
   const isLogin = kind === 'login';
-  const field = (label, name, attrs) => `<label class="lp-field">${label}<input name="${name}" ${attrs}></label>`;
+  const field = (label, name, attrs) => {
+    if (!attrs.includes('type="password"')) return `<label class="lp-field">${label}<input name="${name}" ${attrs}></label>`;
+    return `<div class="lp-field"><label for="auth-${name}">${label}</label>
+      <div class="ej-password"><input id="auth-${name}" name="${name}" ${attrs} ${isLogin ? '' : 'aria-describedby="password-hint"'}>
+      <button type="button" aria-label="Show ${label}">Show</button></div></div>`;
+  };
   const loginFields = `
-    ${field('Email address or phone', 'identifier', 'required autocomplete="username" placeholder="Email, phone, or username"')}
+    ${field('Email, phone or username', 'identifier', 'required autocomplete="username" placeholder="Email, phone, or username"')}
     ${field('Password', 'password', 'type="password" required minlength="8" autocomplete="current-password" placeholder="Password"')}
-    <div class="lp-between"><label class="lp-check"><input name="rememberMe" type="checkbox"><span>Remember me</span></label><a data-link class="lp-link" href="/support#password">Forgot password?</a></div>`;
+    <div class="lp-between"><label class="lp-check"><input name="rememberMe" type="checkbox"><span>Remember me</span></label></div>
+    <details class="ej-help"><summary>Need help signing in?</summary>
+      <p>Try the email address or phone number you registered with. Check your password using Show. Self-service password reset is currently unavailable.</p></details>`;
   const registerFields = `
     <div class="lp-row2">
       ${field('Username', 'username', 'required minlength="3" maxlength="30" pattern="[a-zA-Z0-9_]{3,30}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Letters, numbers, _"')}
@@ -815,7 +835,7 @@ function authPage(kind) {
     <div class="lp-row2">
       ${field('Password', 'password', 'type="password" required minlength="8" autocomplete="new-password" placeholder="Password"')}
       ${field('Confirm password', 'confirmPassword', 'type="password" required minlength="8" autocomplete="new-password" placeholder="Confirm password"')}
-    </div>`;
+    </div><small id="password-hint" data-password-hint aria-live="polite">Use at least 8 characters.</small>`;
   const chips = [
     ['wallet', 'Bank transfer funding', 'top:17%;right:7%', 'lp-float'],
     ['phone', 'Virtual numbers', 'top:37%;right:26%', 'lp-float lp-float-b'],
@@ -841,17 +861,13 @@ function authPage(kind) {
         <div class="lp-auth-inner">
           <h1 class="lp-h1 lp-rv">${isLogin ? 'Sign in' : 'Create your <span class="lp-muted">account</span>'}</h1>
           <p class="lp-lead lp-rv" style="--d:100ms">${isLogin ? 'Enter your details to continue to your account.' : 'It takes a minute.'}</p>
-          ${state.authMessage && state.authMessage !== SESSION_EXPIRED_MESSAGE ? `<p class="lp-feedback" role="status">${escapeHTML(state.authMessage)}</p>` : ''}
+          ${state.authMessage ? `<p class="lp-feedback" role="status">${escapeHTML(state.authMessage)}</p>` : ''}
           <form class="lp-form lp-rv" style="--d:180ms" data-form="${isLogin ? 'login' : 'register'}">
             ${isLogin ? loginFields : registerFields}
             <button class="lp-pill lp-submit" type="submit">${isLogin ? 'Login' : 'Register account'} ${icon('arrow', 17)}</button>
-            <p class="lp-feedback" data-feedback></p>
+            <p class="lp-feedback" role="alert" data-feedback></p>
           </form>
-          <div class="lp-or lp-rv"><span>or continue with</span></div>
-          <div class="lp-social lp-rv">
-            <button type="button" class="lp-pill lp-pill-line" data-action="social-login">${googleMark()} Google</button>
-            <button type="button" class="lp-pill lp-pill-line" data-action="social-login">${facebookMark()} Facebook</button>
-          </div>
+
           <p class="lp-switch lp-rv">${isLogin ? 'Don’t have an account?' : 'Already have an account?'} <a data-link href="${isLogin ? '/register' : '/login'}">${isLogin ? 'Register' : 'Login'}</a></p>
         </div>
       </div>
@@ -859,15 +875,15 @@ function authPage(kind) {
   </div><div class="toast-slot" aria-live="polite"></div>`;
 }
 
-function googleMark() { return '<span class="google-mark" aria-hidden="true">G</span>'; }
-function facebookMark() { return '<span class="facebook-mark" aria-hidden="true">f</span>'; }
+
+
 
 function walletPage() {
-  const balance = state.wallet ? formatAmount(state.wallet.balance) : (getApiBase() ? '—' : formatNaira(12500));
-  const balanceCaption = state.wallet ? 'Balance returned by your wallet API.' : (getApiBase() ? 'Sign in to load a verified wallet balance.' : 'Example balance · preview only');
+  const balance = getApiBase() ? state.wallet?.balance : 12500;
+  const balanceCaption = !getApiBase() ? 'Preview balance' : !state.loaded.wallet ? 'Checking balance…' : state.walletStatus || 'Checking balance…';
   const transactions = state.transactions !== null ? mapTransactions(state.transactions).slice(0, 3) : (getApiBase() ? [] : sampleTransactions.slice(0, 3));
-  return accountShell('wallet', `${pageHeading('YOUR MONEY', 'Wallet', 'View your balance and manage supported deposit options.')}
-    <section class="wallet-layout"><div class="wallet-balance-card"><div><span>Wallet balance</span><strong>${balance}</strong><small>${balanceCaption}</small></div><span class="balance-mark">${icon('wallet', 31)}</span></div><article class="panel wallet-fund-card"><div class="panel-head"><div><span class="eyebrow">FUND YOUR WALLET</span><h2>Add money to your wallet</h2></div><span class="secure-pill">${icon('bank', 15)} Bank transfer</span></div><p>${state.account ? 'Send money to your personal account below. Your wallet is credited automatically once the bank confirms the payment.' : 'Get a personal bank account for your wallet. Transfer to it from any bank app and your balance updates automatically.'}</p>${state.account ? `<div class="account-details"><div class="account-created"><span>${icon('check', 18)} Your account is ready</span><small>Always check that the account name matches before you send money.</small></div><dl><div><dt>Bank</dt><dd>${escapeHTML(state.account.bankName || '—')}</dd></div><div><dt>Account name</dt><dd>${escapeHTML(state.account.accountName || '—')}</dd></div><div><dt>Account number</dt><dd><strong>${escapeHTML(state.account.accountNumber || '—')}</strong><button class="icon-button" data-action="copy-account" aria-label="Copy account number">${icon('copy', 17)}</button></dd></div></dl><div class="account-actions"><button class="button button-small" type="button" data-action="copy-account">${icon('copy', 15)} Copy account number</button><button class="button button-outline button-small" type="button" data-action="copy-account-details">Copy all details</button><button class="button button-outline button-small" type="button" data-action="refresh-wallet">${icon('arrows', 15)} Check for deposit</button></div></div><ol class="deposit-steps"><li><b>Copy</b> the account number</li><li><b>Transfer</b> any amount from your bank app</li><li><b>Done</b> – your balance updates automatically</li></ol><p class="muted-caption">A small provider fee may be deducted from deposits. If a transfer has not appeared after a few minutes, tap “Check for deposit” or contact support with your transfer reference.</p>` : `<form class="inline-account-form" data-form="virtual-account"><label>Phone number for your account<input name="phoneNumber" type="tel" required minlength="7" placeholder="e.g. 0810 123 4567"></label><button class="button" type="submit">Create my account ${icon('arrow', 16)}</button></form><p class="muted-caption">You only need to do this once. The same account is used for all your future deposits.</p>`}</article></section>
+  return accountShell('wallet', `${pageHeading('YOUR MONEY', 'Wallet', 'Manage bank transfers and review recent activity.')}
+    <section class="wallet-layout">${balanceCard(balance, formatAmount, state.balanceHidden, balanceCaption, state.walletBusy)}<article class="panel wallet-fund-card">${getApiBase() ? `<button class="button button-outline button-small ej-refresh" type="button" data-action="refresh-wallet" ${state.walletBusy || !state.loaded.wallet ? 'disabled' : ''}>${icon('arrows', 15)} ${state.walletBusy || !state.loaded.wallet ? 'Checking…' : 'Check for deposit'}</button>` : ''}${getApiBase() && !state.accountChecked ? `<p role="status">${state.loaded.wallet && !state.walletBusy ? 'Bank details unavailable. Try checking again.' : 'Loading bank details…'}</p>` : `<div class="panel-head"><div><span class="eyebrow">FUND YOUR WALLET</span><h2>Add money to your wallet</h2></div><span class="secure-pill">${icon('bank', 15)} Bank transfer</span></div><p>${state.account ? 'A provider fee may apply. Check the account name before sending money. Your wallet is credited automatically once the bank confirms the payment.' : 'Get a personal bank account for your wallet. A provider fee may apply to deposits.'}</p>${state.account ? `<div class="account-details"><div class="account-created"><span>${icon('check', 18)} Your account is ready</span><small>Always check that the account name matches before you send money.</small></div><dl><div><dt>Bank</dt><dd>${escapeHTML(state.account.bankName || '—')}</dd></div><div><dt>Account name</dt><dd>${escapeHTML(state.account.accountName || '—')}</dd></div><div><dt>Account number</dt><dd><strong>${escapeHTML(state.account.accountNumber || '—')}</strong><button class="icon-button" data-action="copy-account" aria-label="Copy account number">${icon('copy', 17)}</button></dd></div></dl><div class="account-actions"><button class="button button-small" type="button" data-action="copy-account">${icon('copy', 15)} Copy account number</button><button class="button button-outline button-small" type="button" data-action="copy-account-details">Copy all details</button></div></div><ol class="deposit-steps"><li><b>Copy</b> the account number</li><li><b>Transfer</b> any amount from your bank app</li><li><b>Done</b> – your balance updates automatically</li></ol><p class="muted-caption">A provider fee may be deducted from deposits. If a transfer has not appeared after a few minutes, tap “Check for deposit” or contact support with your transfer reference.</p>` : `<form class="inline-account-form" data-form="virtual-account"><label>Phone number for your account<input name="phoneNumber" type="tel" required minlength="7" placeholder="e.g. 0810 123 4567"></label><button class="button" type="submit">Create deposit account ${icon('arrow', 16)}</button></form><p class="muted-caption">You only need to do this once. The same account is used for all your future deposits.</p>`}`}</article></section>
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Wallet transactions</h2></div><a data-link class="text-link" href="/transactions">View all ${icon('arrow', 14)}</a></div>${transactionRows(transactions)}${getApiBase() ? '' : `<div class="preview-footnote">${icon('eye', 15)} Example wallet activity only.</div>`}</section>`);
 }
 
@@ -1039,7 +1055,7 @@ function notificationsPage() {
 }
 
 function supportPage() {
-  return `<div class="site-public">${publicHeader()}<main class="support-page page-wrap">${previewNotice()}<section class="support-hero" id="about"><div><span class="eyebrow">ABOUT EMMYJOSH LOGS</span><h1>Digital services,<br><span>made clearer.</span></h1><p>Emmyjosh Logs Marketplace brings together lawful digital services and account tools in a straightforward experience.</p><a data-link class="button" href="/marketplace">Explore marketplace ${icon('arrow', 17)}</a></div><div class="support-brand-visual">${logo('support-logo')}<span>YOUR TRUSTED LOGS &amp; VIRTUAL NUMBER HUB</span><div class="support-swoosh"></div></div></section><section class="support-content-grid"><article class="panel" id="contact"><div class="panel-head"><div><span class="eyebrow">WE’RE HERE TO HELP</span><h2>Contact support</h2></div>${icon('help', 23, 'panel-head-icon')}</div><p>Send a question or tell us what you need help with. A ticket is only recorded when the support API confirms it.</p><form class="stack-form" data-form="support"><label>Subject<input name="subject" required minlength="3" maxlength="160" placeholder="How can we help?"></label><label>Message<textarea name="body" required minlength="3" maxlength="4000" rows="5" placeholder="Share a few details…"></textarea></label><button class="button" type="submit">Send support request ${icon('arrow', 17)}</button><p class="form-feedback" data-feedback></p></form></article><aside class="policy-panel"><span class="eyebrow">HELPFUL INFORMATION</span><a id="terms" href="#terms">Terms of service <small>Content pending</small><span>›</span></a><a id="privacy" href="#privacy">Privacy policy <small>Content pending</small><span>›</span></a><a id="refunds" href="#refunds">Refund information <small>Content pending</small><span>›</span></a><a id="password" href="#password">Password recovery <small>Not configured</small><span>›</span></a><div class="policy-note">${icon('shield', 18)}<p>Payment questions are reviewed against verified provider records. Official policy copy has not been provided yet.</p></div></aside></section></main>${siteFooter()}</div><div class="toast-slot" aria-live="polite"></div>`;
+  return `<div class="site-public">${publicHeader()}<main class="support-page page-wrap">${previewNotice()}<section class="support-hero" id="about"><div><span class="eyebrow">ABOUT EMMYJOSH LOGS</span><h1>Digital services,<br><span>made clearer.</span></h1><p>Emmyjosh Logs Marketplace brings together lawful digital services and account tools in a straightforward experience.</p><a data-link class="button" href="/marketplace">Explore marketplace ${icon('arrow', 17)}</a></div><div class="support-brand-visual">${logo('support-logo')}<span>YOUR TRUSTED LOGS &amp; VIRTUAL NUMBER HUB</span><div class="support-swoosh"></div></div></section><section class="support-content-grid"><article class="panel" id="contact"><div class="panel-head"><div><span class="eyebrow">WE’RE HERE TO HELP</span><h2>Contact support</h2></div>${icon('help', 23, 'panel-head-icon')}</div><p>Send a question or tell us what you need help with. Sign in to send a ticket. Never share passwords or verification codes.</p><form class="stack-form" data-form="support"><label>Subject<input name="subject" required minlength="3" maxlength="160" placeholder="How can we help?"></label><label>Message<textarea name="body" required minlength="3" maxlength="4000" rows="5" placeholder="Share a few details…"></textarea></label><button class="button" type="submit">Send support request ${icon('arrow', 17)}</button><p class="form-feedback" data-feedback></p></form></article><aside class="policy-panel"><span class="eyebrow">HELPFUL INFORMATION</span><a id="terms" href="#terms">Terms of service <small>Content pending</small><span>›</span></a><a id="privacy" href="#privacy">Privacy policy <small>Content pending</small><span>›</span></a><a id="refunds" href="#refunds">Refund information <small>Content pending</small><span>›</span></a><p id="password">Self-service password reset is currently unavailable.</p><div class="policy-note">${icon('shield', 18)}<p>Payment questions are reviewed against verified provider records. Official policy copy has not been provided yet.</p></div></aside></section></main>${siteFooter()}</div><div class="toast-slot" aria-live="polite"></div>`;
 }
 
 function adminSidebar(active) {
@@ -1236,6 +1252,7 @@ async function loadSupplierQuotes() {
 }
 
 function clearPrivateCaches() {
+  state.accountChecked = false; state.walletStatus = ''; state.walletBusy = false;
   stopSessionMonitor();
   state.loaded = {};
   for (const key of ['dashboard','wallet','orders','transactions','notifications','supportTickets','profile','account','orderDetail','delivery','numberOrder','numberCatalog']) state[key] = null;
@@ -1281,7 +1298,7 @@ function recoverStuckLoading() {
   if (state.numberOrderLoading) { state.numberOrderLoading = false; state.numberOrder = null; changed = true; }
   const dataKey = ACCOUNT_DATA_KEYS[route];
   if (dataKey && state.user && state.loaded[route] && state[dataKey] === null) { state.loaded[route] = false; changed = true; }
-  if (route === '/wallet' && state.user && state.loaded.wallet && state.wallet === null && state.account === null && state.transactions === null) { state.loaded.wallet = false; changed = true; }
+  if (route === '/wallet' && state.user && state.loaded.wallet && state.walletBusy) { state.loaded.wallet = false; changed = true; }
   if (route.startsWith('/orders/') && state.user && !state.orderDetail) { state.orderDetailRequestId = ''; changed = true; }
   if (changed) render();
 }
@@ -1430,15 +1447,31 @@ async function loadAccountPage(route) {
 }
 
 async function loadWalletAccount() {
+  const session = state.loaded;
+  const request = Symbol();
+  session.walletRequest = request;
+  state.walletBusy = true;
+  state.accountChecked = false;
+  state.walletStatus = 'Checking balance…';
   const [walletResult, accountResult, transactionResult] = await Promise.allSettled([
     api.wallet(), api.virtualAccount(), api.walletTransactions(),
   ]);
+  if (session !== state.loaded || session.walletRequest !== request) return;
+  state.walletBusy = false;
+  const wallet = walletResult.status === 'fulfilled' ? walletResult.value?.wallet ?? walletResult.value : null;
+  const valid = hasBalance(wallet?.balance);
+  state.walletStatus = !valid
+    ? (state.wallet ? 'Refresh failed. Showing the previous balance.' : 'Balance unavailable. Try again.')
+    : 'Checked at ' + new Date().toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' }) +
+      (transactionResult.status === 'rejected' ? ' · History unavailable' : '');
   let received = false;
-  if (walletResult.status === 'fulfilled') {
-    state.wallet = walletResult.value.wallet || walletResult.value;
+  if (valid) {
+    state.wallet = wallet;
+    if (state.dashboard) state.dashboard.walletBalance = wallet.balance;
     received = true;
   }
-  if (accountResult.status === 'fulfilled') {
+  state.accountChecked = accountResult.status === 'fulfilled' && accountResult.value?.virtualAccount !== undefined;
+  if (state.accountChecked) {
     state.account = accountResult.value.virtualAccount || null;
     received = true;
   }
@@ -1449,16 +1482,11 @@ async function loadWalletAccount() {
   const authFailure = [walletResult, accountResult, transactionResult]
     .find((result) => result.status === 'rejected' && [401, 403].includes(result.reason?.status));
   if (authFailure) {
-    state.user = null; state.profile = null; state.wallet = null; state.account = null; state.transactions = null;
-    state.loaded = {}; state.apiConnected = true;
+    expireCustomerSession();
     state.apiMessage = authFailure.reason.message;
-    state.authMessage = SESSION_EXPIRED_MESSAGE;
   } else if (received) { state.apiConnected = true; state.authMessage = ''; }
   else {
-    state.apiMessage = walletResult.reason?.message || accountResult.reason?.message || transactionResult.reason?.message || 'We could not load your wallet right now. Please try again.';
-    state.authMessage = [401, 403].includes(walletResult.reason?.status || accountResult.reason?.status || transactionResult.reason?.status)
-      ? SESSION_EXPIRED_MESSAGE
-      : `We could not load your wallet right now. ${state.apiMessage}`;
+    state.apiMessage = 'Wallet unavailable. Please try again.';
   }
   if (window.location.pathname.replace(/\/$/, '') === '/wallet') render();
 }
@@ -1598,6 +1626,15 @@ async function loadOrderDetail(id) {
 }
 
 function bindEvents() {
+  bindPasswords(app);
+  app.querySelector('[data-balance]')?.addEventListener('click', () => {
+    state.balanceHidden = !state.balanceHidden;
+    const button = app.querySelector('[data-balance]');
+    const value = window.location.pathname.startsWith('/wallet') ? state.wallet?.balance : state.dashboard?.walletBalance;
+    button.textContent = state.balanceHidden ? 'Show' : 'Hide';
+    button.setAttribute('aria-label', button.textContent + ' balance');
+    app.querySelector('.ej-amount').textContent = state.balanceHidden ? '••••••' : formatAmount(getApiBase() ? value : 12500);
+  });
   if (!document.__ejDeliveryEscapeBound) {
     document.__ejDeliveryEscapeBound = true;
     document.addEventListener('keydown', (event) => {
@@ -1631,7 +1668,7 @@ function bindEvents() {
         await api.login({ identifier: values.identifier, password: values.password, rememberMe: form.rememberMe.checked });
         await refreshSession();
         state.apiConnected = true; state.loaded = {}; state.signedOut = false;
-        toast('Signed in with the configured API.', 'success');
+        toast('Signed in.', 'success');
         const next = new URLSearchParams(window.location.search).get('next');
         navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard'); return;
       }
@@ -1642,7 +1679,7 @@ function bindEvents() {
         await api.register(values);
         await refreshSession();
         state.apiConnected = true; state.loaded = {}; state.signedOut = false;
-        toast('Account created by the API.', 'success'); navigate('/dashboard'); return;
+        toast('Account created.', 'success'); navigate('/dashboard'); return;
       }
       if (kind === 'market-search') {
         const params = new URLSearchParams(); if (values.q?.trim()) params.set('q', values.q.trim());
@@ -1657,10 +1694,10 @@ function bindEvents() {
       if (kind === 'virtual-account') {
         if (!getApiBase()) throw new ApiError('Connect the API before requesting a virtual account.', 0, 'NOT_CONFIGURED');
         if (!state.user) throw new ApiError('Sign in through the configured API before requesting a virtual account.', 401, 'AUTH_REQUIRED');
-        if (!window.confirm('This will contact the connected API and may request a real virtual bank account from its provider. Continue?')) return;
+        if (!window.confirm('Create a personal bank account for wallet deposits using this phone number?')) return;
         const result = await api.createVirtualAccount(values.phoneNumber);
-        state.account = result.virtualAccount || null; state.apiConnected = true;
-        render(); toast(result.created === false ? 'Existing virtual account returned by the API.' : 'Virtual account details returned by the API.', 'success'); return;
+        state.account = result.virtualAccount || null; state.accountChecked = Boolean(state.account); state.apiConnected = true;
+        render(); toast(state.account ? 'Bank details loaded.' : 'Bank details unavailable.', state.account ? 'success' : 'error'); return;
       }
       if (kind === 'profile') {
         if (!getApiBase() || !state.user) throw new ApiError('Sign in through the configured API before updating your profile.', 401, 'AUTH_REQUIRED');
@@ -1814,7 +1851,6 @@ function bindEvents() {
       }
       catch (error) { toast(error.message, 'error'); }
     }
-    if (action === 'social-login') toast('Social sign-in is not configured in the supplied API.', 'error');
     if (action === 'retry-products') {
       const url = new URL(window.location.href);
       state.productQueryKey = '';
@@ -1918,9 +1954,9 @@ function bindEvents() {
     }
     if (action === 'refresh-wallet') {
       control.disabled = true;
-      try { await loadWalletAccount(); toast('Wallet updated.', 'success'); }
-      catch { toast('Could not refresh your wallet. Please try again.', 'error'); }
-      finally { render(); }
+      control.textContent = 'Checking…';
+      await loadWalletAccount();
+
     }
   }));
 
